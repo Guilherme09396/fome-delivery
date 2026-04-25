@@ -9,7 +9,7 @@ export default function RestaurantPage() {
   const { id } = useParams();
   const r = id ? findRestaurant(id) : undefined;
   const { add } = useCart();
-  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   if (!r) return <Navigate to="/" replace />;
 
@@ -57,7 +57,7 @@ export default function RestaurantPage() {
       {/* Menu */}
       <div className="mx-auto max-w-3xl px-4 pt-8 space-y-10">
         {r.menu.map(cat => (
-          <section key={cat.name} ref={el => (sectionRefs.current[cat.name] = el)}>
+          <section key={cat.name} ref={(el) => { sectionRefs.current[cat.name] = el; }}>
             <h2 className="text-xl font-semibold tracking-tight mb-4">{cat.name}</h2>
             <div className="space-y-3">
               {cat.items.map((item, i) => (
