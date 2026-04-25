@@ -1,84 +1,98 @@
-import { useMemo, useRef } from "react";
-import { Link, useParams, Navigate } from "react-router-dom";
-import { ArrowLeft, Star, Clock, Bike, Plus, Flame } from "lucide-react";
-import { findRestaurant, formatBRL } from "@/data/restaurants";
+import { useEffect, useMemo, useRef } from "react";
+import { Link, useParams, Navigate, useNavigate } from "react-router-dom";
+import { ArrowLeft, Clock, Bike, Plus, Flame } from "lucide-react";
+import { useStoreBySlug } from "@/hooks/useStore";
 import { useCart } from "@/context/CartContext";
+import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import CartBar from "@/components/delivery/CartBar";
+import { formatBRL } from "@/types/store";
 
 export default function RestaurantPage() {
-  const { id } = useParams();
-  const r = id ? findRestaurant(id) : undefined;
+  const { slug } = useParams();
+  const { store, categories, items, loading, notFound } = useStoreBySlug(slug);
   const { add } = useCart();
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const nav = useNavigate();
 
-  if (!r) return <Navigate to="/" replace />;
+  useEffect(() => {
+    if (store) applyStoreTheme(store);
+    return () => { resetTheme(); };
+  }, [store]);
 
-  const categories = useMemo(() => r.menu.map(c => c.name), [r]);
+  const grouped = useMemo(() => categories.map(c => ({ ...c, items: items.filter(i => i.category_id === c.id && i.is_available) })), [categories, items]);
+
+  if (notFound) return <Navigate to="/" replace />;
+  if (loading || !store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
 
   return (
     <div className="min-h-screen pb-32">
-      {/* Banner */}
-      <div className="relative h-72 md:h-96 overflow-hidden">
-        <img src={r.image} alt={r.name} className="absolute inset-0 h-full w-full object-cover" />
+      <div className="relative h-72 md:h-96 overflow-hidden bg-secondary">
+        {store.banner_url ? (
+          <img src={store.banner_url} alt={store.name} className="absolute inset-0 h-full w-full object-cover" />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-primary opacity-40" />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/20" />
         <Link to="/" className="absolute top-4 left-4 grid h-10 w-10 place-items-center rounded-full glass">
           <ArrowLeft className="h-5 w-5" />
         </Link>
       </div>
 
-      {/* Header info */}
       <div className="mx-auto max-w-3xl px-4 -mt-20 relative animate-fade-up">
-        <div className="rounded-3xl bg-gradient-card border border-border shadow-card p-6">
-          <p className="text-xs uppercase tracking-widest text-primary">{r.cuisine}</p>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight mt-1">{r.name}</h1>
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
-            <span className="inline-flex items-center gap-1.5"><Star className="h-4 w-4 fill-warning text-warning" /><span className="font-semibold">{r.rating}</span><span className="text-muted-foreground">({r.reviews.toLocaleString("pt-BR")})</span></span>
-            <span className="text-muted-foreground">•</span>
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Clock className="h-4 w-4" />{r.deliveryMin}–{r.deliveryMax} min</span>
-            <span className="text-muted-foreground">•</span>
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Bike className="h-4 w-4" />{r.fee === 0 ? "Entrega grátis" : formatBRL(r.fee)}</span>
+        <div className="rounded-3xl bg-gradient-card border border-border shadow-card p-6 flex gap-4 items-start">
+          {store.logo_url && <img src={store.logo_url} alt="" className="h-16 w-16 rounded-2xl object-cover border border-border" />}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs uppercase tracking-widest text-primary">{store.cuisine ?? "Restaurante"}</p>
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight mt-1" style={{ fontFamily: `var(--display-font, 'Sora')` }}>{store.name}</h1>
+            {store.description && <p className="text-sm text-muted-foreground mt-2">{store.description}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Clock className="h-4 w-4" />25–40 min</span>
+              <span className="text-muted-foreground">•</span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Bike className="h-4 w-4" />{store.delivery_fee === 0 ? "Entrega grátis" : formatBRL(store.delivery_fee)}</span>
+              {store.min_order > 0 && (<><span className="text-muted-foreground">•</span><span className="text-muted-foreground">mín {formatBRL(store.min_order)}</span></>)}
+            </div>
+            {store.is_paused && <p className="mt-3 text-warning text-sm font-medium">⏸ Loja temporariamente pausada — pedidos suspensos.</p>}
           </div>
         </div>
       </div>
 
-      {/* Category nav */}
-      <div className="sticky top-0 z-20 glass border-b border-border/40 mt-6">
-        <div className="mx-auto max-w-3xl px-4 py-3 flex gap-2 overflow-x-auto scrollbar-hide">
-          {categories.map(c => (
-            <button key={c}
-              onClick={() => sectionRefs.current[c]?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="shrink-0 rounded-full px-4 h-9 text-sm font-medium bg-card border border-border hover:border-primary/60 hover:text-primary transition">
-              {c}
-            </button>
-          ))}
+      {grouped.length > 0 && (
+        <div className="sticky top-0 z-20 glass border-b border-border/40 mt-6">
+          <div className="mx-auto max-w-3xl px-4 py-3 flex gap-2 overflow-x-auto scrollbar-hide">
+            {grouped.map(c => (
+              <button key={c.id} onClick={() => sectionRefs.current[c.id]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="shrink-0 rounded-full px-4 h-9 text-sm font-medium bg-card border border-border hover:border-primary/60 hover:text-primary transition">{c.name}</button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Menu */}
       <div className="mx-auto max-w-3xl px-4 pt-8 space-y-10">
-        {r.menu.map(cat => (
-          <section key={cat.name} ref={(el) => { sectionRefs.current[cat.name] = el; }}>
+        {grouped.length === 0 && (
+          <div className="rounded-3xl border border-border bg-card/50 p-12 text-center text-muted-foreground">
+            Cardápio em breve.
+          </div>
+        )}
+        {grouped.map(cat => cat.items.length > 0 && (
+          <section key={cat.id} ref={(el) => { sectionRefs.current[cat.id] = el; }}>
             <h2 className="text-xl font-semibold tracking-tight mb-4">{cat.name}</h2>
             <div className="space-y-3">
               {cat.items.map((item, i) => (
-                <div key={item.id}
-                  className="group flex gap-4 rounded-2xl bg-card border border-border p-3 hover:border-primary/40 transition-all animate-fade-up"
-                  style={{ animationDelay: `${i * 40}ms` }}>
+                <div key={item.id} className="group flex gap-4 rounded-2xl bg-card border border-border p-3 hover:border-primary/40 transition-all animate-fade-up" style={{ animationDelay: `${i * 40}ms` }}>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      {item.popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
-                    </div>
+                    {item.is_popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
                     <h3 className="font-semibold mt-0.5">{item.name}</h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>
+                    {item.description && <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>}
                     <p className="mt-3 font-semibold text-primary">{formatBRL(item.price)}</p>
                   </div>
                   <div className="relative shrink-0">
-                    <img src={item.image} alt={item.name} loading="lazy" className="h-24 w-24 rounded-xl object-cover" />
-                    <button onClick={() => add(item, r.id)}
-                      className="absolute -bottom-2 -right-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow transition-transform hover:scale-110 active:scale-95"
-                      aria-label="Adicionar">
-                      <Plus className="h-5 w-5" />
-                    </button>
+                    <div className="h-24 w-24 rounded-xl overflow-hidden bg-secondary">
+                      {item.image_url ? <img src={item.image_url} alt={item.name} loading="lazy" className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-2xl opacity-30">🍴</div>}
+                    </div>
+                    <button disabled={store.is_paused}
+                      onClick={() => { add({ id: item.id, name: item.name, price: Number(item.price), image_url: item.image_url }, store.id, store.slug); }}
+                      className="absolute -bottom-2 -right-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow transition-transform hover:scale-110 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
+                      aria-label="Adicionar"><Plus className="h-5 w-5" /></button>
                   </div>
                 </div>
               ))}
