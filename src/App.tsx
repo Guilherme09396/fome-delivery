@@ -8,6 +8,9 @@ import NotFound from "./pages/NotFound.tsx";
 import RestaurantPage from "./pages/Restaurant.tsx";
 import Cart from "./pages/Cart.tsx";
 import OrderTracking from "./pages/OrderTracking.tsx";
+import Auth from "./pages/Auth.tsx";
+import Painel from "./pages/Painel.tsx";
+import StoreEditor from "./pages/StoreEditor.tsx";
 import { CartProvider } from "./context/CartContext";
 
 const queryClient = new QueryClient();
@@ -21,9 +24,12 @@ const App = () => (
         <CartProvider>
           <Routes>
             <Route path="/" element={<Index />} />
-            <Route path="/r/:id" element={<RestaurantPage />} />
-            <Route path="/cart" element={<Cart />} />
-            <Route path="/order/:id" element={<OrderTracking />} />
+            <Route path="/loja/:slug" element={<RestaurantPage />} />
+            <Route path="/loja/:slug/cart" element={<Cart />} />
+            <Route path="/loja/:slug/order/:id" element={<OrderTracking />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/painel" element={<Painel />} />
+            <Route path="/painel/loja/:id" element={<StoreEditor />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

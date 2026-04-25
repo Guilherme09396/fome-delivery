@@ -1,0 +1,380 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import type { Store, MenuCategory, MenuItem, WeekHours } from "@/types/store";
+import { DAYS, formatBRL } from "@/types/store";
+import { toast } from "sonner";
+
+const ACCENTS = [
+  { label: "Coral", value: "14 100% 60%" },
+  { label: "Verde-lima", value: "82 80% 55%" },
+  { label: "Roxo", value: "270 80% 65%" },
+  { label: "Azul elétrico", value: "210 100% 60%" },
+  { label: "Magenta", value: "330 85% 60%" },
+  { label: "Âmbar", value: "38 100% 55%" },
+];
+const FONTS = ["Sora", "Inter", "Playfair Display", "Space Grotesk", "DM Serif Display"];
+const LAYOUTS: { value: "list"|"grid"|"featured"; label: string; desc: string }[] = [
+  { value: "list", label: "Lista", desc: "Foto à direita, descrição à esquerda. Clássico iFood." },
+  { value: "grid", label: "Grade", desc: "Cards quadrados, ótimo pra cardápios visuais." },
+  { value: "featured", label: "Destaque", desc: "Hero card grande pra item do dia." },
+];
+
+export default function StoreEditor() {
+  const { id } = useParams();
+  const { user, loading: lauth } = useAuth();
+  const nav = useNavigate();
+  const [store, setStore] = useState<Store | null>(null);
+  const [tab, setTab] = useState<"identidade"|"operacao"|"cardapio">("identidade");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [denied, setDenied] = useState(false);
+
+  // menu state
+  const [cats, setCats] = useState<MenuCategory[]>([]);
+  const [items, setItems] = useState<MenuItem[]>([]);
+
+  useEffect(() => { if (!lauth && !user) nav("/auth"); }, [user, lauth, nav]);
+
+  useEffect(() => {
+    if (!id || !user) return;
+    (async () => {
+      setLoading(true);
+      const { data: s } = await supabase.from("stores").select("*").eq("id", id).maybeSingle();
+      if (!s) { setDenied(true); setLoading(false); return; }
+      const { data: link } = await supabase.from("store_owners").select("user_id").eq("store_id", id).eq("user_id", user.id).maybeSingle();
+      if (!link) { setDenied(true); setLoading(false); return; }
+      setStore(s as unknown as Store);
+      const [{ data: c }, { data: i }] = await Promise.all([
+        supabase.from("menu_categories").select("*").eq("store_id", id).order("position"),
+        supabase.from("menu_items").select("*").eq("store_id", id).order("position"),
+      ]);
+      setCats((c ?? []) as unknown as MenuCategory[]);
+      setItems((i ?? []) as unknown as MenuItem[]);
+      setLoading(false);
+    })();
+  }, [id, user]);
+
+  if (denied) return <Navigate to="/painel" replace />;
+  if (loading || !store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
+
+  const update = (patch: Partial<Store>) => setStore(prev => prev ? { ...prev, ...patch } : prev);
+
+  const save = async () => {
+    if (!store) return;
+    setSaving(true);
+    const { id: _, ...payload } = store;
+    const { error } = await supabase.from("stores").update(payload as any).eq("id", store.id);
+    setSaving(false);
+    if (error) return toast.error(error.message);
+    toast.success("Loja atualizada");
+  };
+
+  const upload = async (file: File, field: "logo_url" | "banner_url") => {
+    const path = `${store.id}/${field}-${Date.now()}-${file.name}`;
+    const { error } = await supabase.storage.from("store-assets").upload(path, file, { upsert: true });
+    if (error) { toast.error(error.message); return; }
+    const { data } = supabase.storage.from("store-assets").getPublicUrl(path);
+    update({ [field]: data.publicUrl } as any);
+    toast.success("Imagem enviada — não esqueça de salvar");
+  };
+
+  return (
+    <div className="min-h-screen pb-32">
+      <header className="sticky top-0 z-30 glass border-b border-border/40">
+        <div className="mx-auto max-w-5xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/painel" className="grid h-9 w-9 place-items-center rounded-full bg-card border border-border"><ArrowLeft className="h-4 w-4" /></Link>
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Editando</p>
+              <h1 className="font-semibold truncate">{store.name}</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to={`/loja/${store.slug}`} target="_blank" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60"><Eye className="h-4 w-4" />Ver loja</Link>
+            <button onClick={save} disabled={saving} className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow disabled:opacity-60">
+              <Save className="h-4 w-4" />{saving ? "Salvando" : "Salvar"}
+            </button>
+          </div>
+        </div>
+        <div className="mx-auto max-w-5xl px-4 pb-3 flex gap-2">
+          {(["identidade","operacao","cardapio"] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)} className={`h-9 px-4 rounded-full text-sm font-medium transition ${tab === t ? "bg-gradient-primary text-primary-foreground shadow-soft" : "bg-card border border-border hover:border-primary/60"}`}>
+              {t === "identidade" ? "Identidade" : t === "operacao" ? "Operação" : "Cardápio"}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 pt-8">
+        {tab === "identidade" && <IdentidadeTab store={store} update={update} upload={upload} />}
+        {tab === "operacao" && <OperacaoTab store={store} update={update} />}
+        {tab === "cardapio" && <CardapioTab storeId={store.id} cats={cats} setCats={setCats} items={items} setItems={setItems} />}
+      </main>
+    </div>
+  );
+}
+
+/* ---------- Identidade ---------- */
+function IdentidadeTab({ store, update, upload }: { store: Store; update: (p: Partial<Store>) => void; upload: (f: File, field: "logo_url"|"banner_url") => Promise<void> }) {
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <Card title="Marca" desc="Como sua loja aparece para o cliente.">
+        <Field label="Nome">
+          <input value={store.name} onChange={e => update({ name: e.target.value })} className="w-full h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+        </Field>
+        <Field label="Tipo de cozinha">
+          <input value={store.cuisine ?? ""} onChange={e => update({ cuisine: e.target.value })} placeholder="Ex: Hambúrguer artesanal" className="w-full h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+        </Field>
+        <Field label="Descrição curta">
+          <textarea value={store.description ?? ""} onChange={e => update({ description: e.target.value })} rows={3} className="w-full rounded-xl bg-card border border-border px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+        </Field>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <ImageField label="Logo (1:1)" url={store.logo_url} onFile={f => upload(f, "logo_url")} aspect="aspect-square" />
+          <ImageField label="Banner (16:9)" url={store.banner_url} onFile={f => upload(f, "banner_url")} aspect="aspect-video" />
+        </div>
+      </Card>
+
+      <Card title="Cor de destaque" desc="Tinge botões, links e detalhes do app da sua loja.">
+        <div className="flex flex-wrap gap-3">
+          {ACCENTS.map(a => (
+            <button key={a.value} onClick={() => update({ accent_color: a.value })} className={`flex items-center gap-2 h-11 px-4 rounded-full border transition ${store.accent_color === a.value ? "border-foreground" : "border-border"}`}>
+              <span className="h-5 w-5 rounded-full" style={{ background: `hsl(${a.value})` }} />
+              <span className="text-sm">{a.label}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Tipografia" desc="Define a fonte de títulos e da identidade.">
+        <div className="grid sm:grid-cols-2 gap-3">
+          {FONTS.map(f => (
+            <button key={f} onClick={() => update({ font_family: f })} className={`text-left p-4 rounded-2xl border transition ${store.font_family === f ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/40"}`}>
+              <p className="text-2xl tracking-tight" style={{ fontFamily: `'${f}', sans-serif` }}>{f}</p>
+              <p className="text-xs text-muted-foreground mt-1">{store.font_family === f ? "Selecionada" : "Escolher"}</p>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Modo de cor" desc="Escolha a vibe do seu app.">
+        <div className="grid grid-cols-2 gap-3">
+          {(["dark","light"] as const).map(m => (
+            <button key={m} onClick={() => update({ theme_mode: m })} className={`p-4 rounded-2xl border transition text-left ${store.theme_mode === m ? "border-primary" : "border-border hover:border-primary/40"}`}>
+              <div className={`h-16 rounded-xl mb-2 ${m === "dark" ? "bg-[hsl(240_10%_6%)]" : "bg-white"}`} />
+              <p className="font-medium">{m === "dark" ? "Escuro" : "Claro"}</p>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Layout do cardápio" desc="Como os pratos aparecem.">
+        <div className="grid sm:grid-cols-3 gap-3">
+          {LAYOUTS.map(l => (
+            <button key={l.value} onClick={() => update({ menu_layout: l.value })} className={`p-4 rounded-2xl border text-left transition ${store.menu_layout === l.value ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/40"}`}>
+              <p className="font-medium">{l.label}</p>
+              <p className="text-xs text-muted-foreground mt-1">{l.desc}</p>
+            </button>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- Operação ---------- */
+function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Store>) => void }) {
+  const setHours = (key: keyof WeekHours, patch: Partial<WeekHours[keyof WeekHours]>) => {
+    update({ hours: { ...store.hours, [key]: { ...store.hours[key], ...patch } } });
+  };
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <Card title="Status da loja">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => update({ is_active: !store.is_active })} className={`inline-flex items-center gap-2 h-11 px-5 rounded-full border ${store.is_active ? "border-success text-success" : "border-border"}`}>
+            <Power className="h-4 w-4" />{store.is_active ? "Ativa (visível na home)" : "Inativa"}
+          </button>
+          <button onClick={() => update({ is_paused: !store.is_paused })} className={`inline-flex items-center gap-2 h-11 px-5 rounded-full border ${store.is_paused ? "border-warning text-warning" : "border-border"}`}>
+            {store.is_paused ? <><Play className="h-4 w-4" />Retomar pedidos</> : <><Pause className="h-4 w-4" />Pausar pedidos</>}
+          </button>
+        </div>
+      </Card>
+
+      <Card title="Entrega" desc="Quanto cobra e até onde entrega.">
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label="Taxa de entrega (R$)">
+            <input type="number" step="0.5" value={store.delivery_fee} onChange={e => update({ delivery_fee: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+          </Field>
+          <Field label="Pedido mínimo (R$)">
+            <input type="number" step="1" value={store.min_order} onChange={e => update({ min_order: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+          </Field>
+          <Field label="Raio de entrega (km)">
+            <input type="number" step="0.5" value={store.delivery_radius_km} onChange={e => update({ delivery_radius_km: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+          </Field>
+        </div>
+        <p className="text-xs text-muted-foreground">Preview: {formatBRL(store.delivery_fee)} • mín {formatBRL(store.min_order)} • até {store.delivery_radius_km} km</p>
+      </Card>
+
+      <Card title="Horário de funcionamento">
+        <div className="space-y-2">
+          {DAYS.map(d => {
+            const h = store.hours[d.key];
+            return (
+              <div key={d.key} className="flex items-center gap-3 rounded-xl bg-card border border-border p-3">
+                <span className="w-24 font-medium">{d.label}</span>
+                <label className="inline-flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={!h.closed} onChange={e => setHours(d.key, { closed: !e.target.checked })} />
+                  Aberto
+                </label>
+                <input type="time" disabled={h.closed} value={h.open} onChange={e => setHours(d.key, { open: e.target.value })} className="h-9 rounded-lg bg-background border border-border px-2 disabled:opacity-40" />
+                <span className="text-muted-foreground">até</span>
+                <input type="time" disabled={h.closed} value={h.close} onChange={e => setHours(d.key, { close: e.target.value })} className="h-9 rounded-lg bg-background border border-border px-2 disabled:opacity-40" />
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- Cardápio ---------- */
+function CardapioTab({ storeId, cats, setCats, items, setItems }: {
+  storeId: string;
+  cats: MenuCategory[]; setCats: (v: MenuCategory[]) => void;
+  items: MenuItem[]; setItems: (v: MenuItem[]) => void;
+}) {
+  const [newCat, setNewCat] = useState("");
+
+  const addCat = async () => {
+    if (!newCat.trim()) return;
+    const { data, error } = await supabase.from("menu_categories").insert({ store_id: storeId, name: newCat.trim(), position: cats.length }).select().single();
+    if (error) return toast.error(error.message);
+    setCats([...cats, data as unknown as MenuCategory]);
+    setNewCat("");
+  };
+  const delCat = async (id: string) => {
+    if (!confirm("Excluir categoria e todos os itens dela?")) return;
+    const { error } = await supabase.from("menu_categories").delete().eq("id", id);
+    if (error) return toast.error(error.message);
+    setCats(cats.filter(c => c.id !== id));
+    setItems(items.filter(i => i.category_id !== id));
+  };
+  const addItem = async (catId: string) => {
+    const { data, error } = await supabase.from("menu_items").insert({ store_id: storeId, category_id: catId, name: "Novo item", price: 0, position: items.filter(i => i.category_id === catId).length }).select().single();
+    if (error) return toast.error(error.message);
+    setItems([...items, data as unknown as MenuItem]);
+  };
+  const updItem = async (id: string, patch: Partial<MenuItem>) => {
+    setItems(items.map(i => i.id === id ? { ...i, ...patch } as MenuItem : i));
+  };
+  const saveItem = async (id: string) => {
+    const it = items.find(i => i.id === id); if (!it) return;
+    const { id: _, store_id: __, category_id, ...rest } = it;
+    const { error } = await supabase.from("menu_items").update({ ...rest, price: Number(rest.price) }).eq("id", id);
+    if (error) return toast.error(error.message);
+    toast.success("Item salvo");
+  };
+  const delItem = async (id: string) => {
+    const { error } = await supabase.from("menu_items").delete().eq("id", id);
+    if (error) return toast.error(error.message);
+    setItems(items.filter(i => i.id !== id));
+  };
+  const uploadItemImg = async (id: string, file: File) => {
+    const path = `${storeId}/items/${id}-${Date.now()}-${file.name}`;
+    const { error } = await supabase.storage.from("store-assets").upload(path, file, { upsert: true });
+    if (error) return toast.error(error.message);
+    const { data } = supabase.storage.from("store-assets").getPublicUrl(path);
+    await supabase.from("menu_items").update({ image_url: data.publicUrl }).eq("id", id);
+    setItems(items.map(i => i.id === id ? { ...i, image_url: data.publicUrl } : i));
+    toast.success("Foto enviada");
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <Card title="Nova categoria">
+        <div className="flex gap-2">
+          <input value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="Ex: Mais pedidos" className="flex-1 h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+          <button onClick={addCat} className="h-12 px-5 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow inline-flex items-center gap-1.5"><Plus className="h-4 w-4" />Adicionar</button>
+        </div>
+      </Card>
+
+      {cats.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-border bg-card/30 p-10 text-center text-muted-foreground">
+          Crie sua primeira categoria para começar a montar o cardápio.
+        </div>
+      )}
+
+      {cats.map(c => {
+        const its = items.filter(i => i.category_id === c.id);
+        return (
+          <Card key={c.id} title={c.name} action={
+            <button onClick={() => delCat(c.id)} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+          }>
+            <div className="space-y-3">
+              {its.map(i => (
+                <div key={i.id} className="rounded-2xl bg-card border border-border p-3 flex gap-3">
+                  <label className="h-20 w-20 rounded-xl bg-secondary overflow-hidden grid place-items-center cursor-pointer relative shrink-0">
+                    {i.image_url ? <img src={i.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
+                    <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && uploadItemImg(i.id, e.target.files[0])} />
+                  </label>
+                  <div className="flex-1 grid sm:grid-cols-2 gap-2">
+                    <input value={i.name} onChange={e => updItem(i.id, { name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
+                    <input type="number" step="0.5" value={i.price} onChange={e => updItem(i.id, { price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
+                    <textarea value={i.description ?? ""} onChange={e => updItem(i.id, { description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
+                    <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                      <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_popular} onChange={e => updItem(i.id, { is_popular: e.target.checked })} />Popular</label>
+                      <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_available} onChange={e => updItem(i.id, { is_available: e.target.checked })} />Disponível</label>
+                      <div className="ml-auto flex gap-2">
+                        <button onClick={() => saveItem(i.id)} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium">Salvar item</button>
+                        <button onClick={() => delItem(i.id)} className="h-9 w-9 grid place-items-center rounded-lg bg-card border border-border text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button onClick={() => addItem(c.id)} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- helpers ---------- */
+function Card({ title, desc, action, children }: { title: string; desc?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-3xl bg-gradient-card border border-border p-6 space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-semibold tracking-tight">{title}</h2>
+          {desc && <p className="text-sm text-muted-foreground mt-1">{desc}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="text-xs text-muted-foreground">{label}</label>
+      <div className="mt-1">{children}</div>
+    </div>
+  );
+}
+function ImageField({ label, url, onFile, aspect }: { label: string; url: string | null; onFile: (f: File) => void; aspect: string }) {
+  return (
+    <div>
+      <label className="text-xs text-muted-foreground">{label}</label>
+      <label className={`mt-1 block ${aspect} rounded-2xl bg-card border border-dashed border-border overflow-hidden cursor-pointer relative grid place-items-center hover:border-primary/60 transition`}>
+        {url ? <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-muted-foreground inline-flex items-center gap-2"><Upload className="h-4 w-4" />Enviar imagem</span>}
+        <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && onFile(e.target.files[0])} />
+      </label>
+    </div>
+  );
+}
