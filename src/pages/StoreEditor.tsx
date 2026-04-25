@@ -75,7 +75,7 @@ export default function StoreEditor() {
   const upload = async (file: File, field: "logo_url" | "banner_url") => {
     const path = `${store.id}/${field}-${Date.now()}-${file.name}`;
     const { error } = await supabase.storage.from("store-assets").upload(path, file, { upsert: true });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     const { data } = supabase.storage.from("store-assets").getPublicUrl(path);
     update({ [field]: data.publicUrl } as any);
     toast.success("Imagem enviada — não esqueça de salvar");
