@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useOrderChat } from "@/hooks/useOrders";
+import { toast } from "sonner";
+
+type Props = {
+  orderId: string;
+  storeId: string;
+  sender: "customer" | "store";
+  senderUserId: string | null;
+  className?: string;
+};
+
+export default function OrderChat({ orderId, storeId, sender, senderUserId, className }: Props) {
+  const { messages } = useOrderChat(orderId);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = text.trim();
+    if (!content || sending) return;
+    setSending(true);
+    const { error } = await supabase.from("chat_messages").insert({
+      order_id: orderId, store_id: storeId, sender, sender_user_id: senderUserId, content,
+    });
+    setSending(false);
+    if (error) return toast.error(error.message);
+    setText("");
+  };
+
+  return (
+    <div className={`flex flex-col rounded-2xl bg-card border border-border overflow-hidden ${className ?? ""}`}>
+      <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+        <p className="font-semibold text-sm">Conversa com {sender === "customer" ? "a loja" : "o cliente"}</p>
+        <span className="text-xs text-muted-foreground">{messages.length} msg</span>
+      </div>
+      <div className="flex-1 min-h-[240px] max-h-[420px] overflow-y-auto p-3 space-y-2">
+        {messages.length === 0 && (
+          <p className="text-center text-xs text-muted-foreground py-8">Nenhuma mensagem ainda. Diga olá! 👋</p>
+        )}
+        {messages.map(m => {
+          const mine = m.sender === sender;
+          const system = m.sender === "system";
+          if (system) return (
+            <div key={m.id} className="text-center text-xs text-muted-foreground py-1">{m.content}</div>
+          );
+          return (
+            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-gradient-primary text-primary-foreground" : "bg-secondary"}`}>
+                {m.content}
+                <div className={`text-[10px] mt-0.5 ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                  {new Date(m.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
+      <form onSubmit={send} className="p-2 border-t border-border flex gap-2">
+        <input value={text} onChange={e => setText(e.target.value)} placeholder="Escreva uma mensagem..."
+          className="flex-1 h-11 rounded-full bg-background border border-border px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/60" />
+        <button disabled={!text.trim() || sending} className="h-11 w-11 grid place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow disabled:opacity-50">
+          <Send className="h-4 w-4" />
+        </button>
+      </form>
+    </div>
+  );
+}
