@@ -201,6 +201,21 @@ function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Stor
           <button onClick={() => update({ is_paused: !store.is_paused })} className={`inline-flex items-center gap-2 h-11 px-5 rounded-full border ${store.is_paused ? "border-warning text-warning" : "border-border"}`}>
             {store.is_paused ? <><Play className="h-4 w-4" />Retomar pedidos</> : <><Pause className="h-4 w-4" />Pausar pedidos</>}
           </button>
+          <button onClick={() => update({ auto_accept: !store.auto_accept })} className={`inline-flex items-center gap-2 h-11 px-5 rounded-full border ${store.auto_accept ? "border-primary bg-primary/10 text-primary" : "border-border"}`}>
+            <Zap className="h-4 w-4" />Auto-aceitar pedidos {store.auto_accept ? "ON" : "OFF"}
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground mt-2">Auto-aceitar pula a etapa "Aguardando aceite" e manda o pedido direto para preparo. Use em horários de pico.</p>
+      </Card>
+
+      <Card title="Contato e endereço da loja">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Telefone (WhatsApp)">
+            <input value={store.phone ?? ""} onChange={e => update({ phone: e.target.value })} placeholder="(11) 99999-9999" className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+          </Field>
+          <Field label="Endereço da loja">
+            <input value={store.address ?? ""} onChange={e => update({ address: e.target.value })} placeholder="Rua, número - Bairro" className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+          </Field>
         </div>
       </Card>
 
@@ -217,6 +232,36 @@ function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Stor
           </Field>
         </div>
         <p className="text-xs text-muted-foreground">Preview: {formatBRL(store.delivery_fee)} • mín {formatBRL(store.min_order)} • até {store.delivery_radius_km} km</p>
+      </Card>
+
+      <Card title="Pagamentos aceitos" desc="Selecione as formas de pagamento na entrega.">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "pix", label: "Pix" },
+            { id: "cash", label: "Dinheiro" },
+            { id: "card_on_delivery", label: "Cartão na entrega" },
+          ].map(m => {
+            const active = (store.accepted_payment_methods ?? []).includes(m.id);
+            return (
+              <button key={m.id} onClick={() => {
+                const cur = store.accepted_payment_methods ?? [];
+                const next = active ? cur.filter(x => x !== m.id) : [...cur, m.id];
+                update({ accepted_payment_methods: next });
+              }} className={`h-11 px-5 rounded-full border ${active ? "border-primary bg-primary/10 text-primary" : "border-border bg-card"}`}>
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
+      <Card title="Tempo de preparo padrão">
+        <Field label="Minutos">
+          <input type="number" min={5} step={5} value={store.default_prep_minutes ?? 30}
+            onChange={e => update({ default_prep_minutes: Number(e.target.value) })}
+            className="w-40 h-12 rounded-xl bg-card border border-border px-4" />
+        </Field>
+        <p className="text-xs text-muted-foreground">Aparece para o cliente como tempo estimado.</p>
       </Card>
 
       <Card title="Horário de funcionamento">
