@@ -5,7 +5,7 @@ import { useStoreBySlug } from "@/hooks/useStore";
 import { useCart } from "@/context/CartContext";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import CartBar from "@/components/delivery/CartBar";
-import { formatBRL } from "@/types/store";
+import { formatBRL, effectivePrice } from "@/types/store";
 
 export default function RestaurantPage() {
   const { slug } = useParams();
@@ -19,7 +19,7 @@ export default function RestaurantPage() {
     return () => { resetTheme(); };
   }, [store]);
 
-  const grouped = useMemo(() => categories.map(c => ({ ...c, items: items.filter(i => i.category_id === c.id && i.is_available) })), [categories, items]);
+  const grouped = useMemo(() => categories.map(c => ({ ...c, items: items.filter(i => i.category_id === c.id && i.is_available && !i.is_paused) })), [categories, items]);
 
   if (notFound) return <Navigate to="/" replace />;
   if (loading || !store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
@@ -80,17 +80,25 @@ export default function RestaurantPage() {
               {cat.items.map((item, i) => (
                 <div key={item.id} className="group flex gap-4 rounded-2xl bg-card border border-border p-3 hover:border-primary/40 transition-all animate-fade-up" style={{ animationDelay: `${i * 40}ms` }}>
                   <div className="flex-1 min-w-0">
-                    {item.is_popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
+                    <div className="flex items-center gap-2">
+                      {item.is_popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
+                      {item.promo_price && Number(item.promo_price) > 0 && <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-warning/20 text-warning">Promo</span>}
+                    </div>
                     <h3 className="font-semibold mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>}
-                    <p className="mt-3 font-semibold text-primary">{formatBRL(item.price)}</p>
+                    <div className="mt-3 flex items-center gap-2">
+                      <p className="font-semibold text-primary">{formatBRL(effectivePrice(item))}</p>
+                      {item.promo_price && Number(item.promo_price) > 0 && (
+                        <p className="text-xs text-muted-foreground line-through">{formatBRL(item.price)}</p>
+                      )}
+                    </div>
                   </div>
                   <div className="relative shrink-0">
                     <div className="h-24 w-24 rounded-xl overflow-hidden bg-secondary">
                       {item.image_url ? <img src={item.image_url} alt={item.name} loading="lazy" className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-2xl opacity-30">🍴</div>}
                     </div>
                     <button disabled={store.is_paused}
-                      onClick={() => { add({ id: item.id, name: item.name, price: Number(item.price), image_url: item.image_url }, store.id, store.slug); }}
+                      onClick={() => { add({ id: item.id, name: item.name, price: effectivePrice(item), image_url: item.image_url }, store.id, store.slug); }}
                       className="absolute -bottom-2 -right-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow transition-transform hover:scale-110 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
                       aria-label="Adicionar"><Plus className="h-5 w-5" /></button>
                   </div>
