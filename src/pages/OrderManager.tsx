@@ -1,0 +1,314 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useParams } from "react-router-dom";
+import { ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X, Volume2, VolumeX, Zap, MessageSquare } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { useStoreOrders } from "@/hooks/useOrders";
+import OrderChat from "@/components/delivery/OrderChat";
+import type { Order, OrderItemRow, OrderStatus, Store } from "@/types/store";
+import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
+import { toast } from "sonner";
+
+const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
+  { key: ["pending"], title: "Novos", tone: "border-warning/40" },
+  { key: ["accepted","preparing"], title: "Em preparo", tone: "border-primary/40" },
+  { key: ["ready","on_the_way"], title: "Saiu p/ entrega", tone: "border-blue-500/40" },
+  { key: ["delivered"], title: "Concluídos hoje", tone: "border-success/40" },
+];
+
+/** Beep curto via Web Audio (sem assets) */
+function useBeep() {
+  const ctxRef = useRef<AudioContext | null>(null);
+  return () => {
+    try {
+      if (!ctxRef.current) ctxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const ctx = ctxRef.current!;
+      const seq = [880, 1175, 1480];
+      seq.forEach((freq, i) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine"; o.frequency.value = freq;
+        g.gain.value = 0.0001;
+        o.connect(g); g.connect(ctx.destination);
+        const t = ctx.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.start(t); o.stop(t + 0.18);
+      });
+    } catch (e) { /* noop */ }
+  };
+}
+
+export default function OrderManager() {
+  const { id } = useParams();
+  const { user, loading: lauth } = useAuth();
+  const [store, setStore] = useState<Store | null>(null);
+  const [denied, setDenied] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const [soundOn, setSoundOn] = useState(true);
+  const [pushOn, setPushOn] = useState(false);
+  const beep = useBeep();
+  const seenIdsRef = useRef<Set<string>>(new Set());
+
+  const { orders, refresh } = useStoreOrders(id);
+
+  // load store
+  useEffect(() => {
+    if (!id || !user || lauth) return;
+    (async () => {
+      const { data: s } = await supabase.from("stores").select("*").eq("id", id).maybeSingle();
+      if (!s) { setDenied(true); setLoading(false); return; }
+      const { data: link } = await supabase.from("store_owners").select("user_id").eq("store_id", id).eq("user_id", user.id).maybeSingle();
+      if (!link) { setDenied(true); setLoading(false); return; }
+      setStore(s as unknown as Store);
+      setLoading(false);
+    })();
+  }, [id, user, lauth]);
+
+  // detect novos pedidos -> beep + push (auto-aceitar é tratado no DB pelo flag, mas se a flag mudou via UI sem reload, tratamos aqui também)
+  useEffect(() => {
+    if (!orders.length) { orders.forEach(o => seenIdsRef.current.add(o.id)); return; }
+    const initial = seenIdsRef.current.size === 0;
+    const newPendings = orders.filter(o => o.status === "pending" && !seenIdsRef.current.has(o.id));
+    orders.forEach(o => seenIdsRef.current.add(o.id));
+    if (initial) return;
+
+    if (newPendings.length) {
+      if (soundOn) beep();
+      if (pushOn && "Notification" in window && Notification.permission === "granted") {
+        newPendings.forEach(o => {
+          new Notification(`Novo pedido #${o.code}`, {
+            body: `${o.customer_name} • ${formatBRL(o.total)}`,
+            tag: o.id,
+          });
+        });
+      }
+      // Auto-aceitar
+      if (store?.auto_accept) {
+        newPendings.forEach(async o => {
+          await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+        });
+      }
+    }
+  }, [orders]); // eslint-disable-line
+
+  const enablePush = async () => {
+    if (!("Notification" in window)) { toast.error("Navegador não suporta notificações"); return; }
+    const perm = await Notification.requestPermission();
+    if (perm === "granted") { setPushOn(true); toast.success("Notificações ativadas"); }
+    else toast.error("Permissão negada");
+  };
+
+  const setStatus = async (orderId: string, status: OrderStatus, reason?: string) => {
+    const patch: any = { status };
+    if (reason) patch.cancel_reason = reason;
+    const { error } = await supabase.from("orders").update(patch).eq("id", orderId);
+    if (error) toast.error(error.message);
+  };
+
+  const toggleAutoAccept = async () => {
+    if (!store) return;
+    const next = !store.auto_accept;
+    const { error } = await supabase.from("stores").update({ auto_accept: next }).eq("id", store.id);
+    if (error) return toast.error(error.message);
+    setStore({ ...store, auto_accept: next });
+    toast.success(next ? "Auto-aceitar ativado" : "Auto-aceitar desativado");
+  };
+
+  if (denied) return <Navigate to="/painel" replace />;
+  if (loading || !store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
+
+  // Filtra concluídos para "hoje"
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  const filteredByCol = COLUMNS.map(col => {
+    let list = orders.filter(o => col.key.includes(o.status));
+    if (col.title.startsWith("Concluídos")) list = list.filter(o => new Date(o.created_at) >= todayStart);
+    return list;
+  });
+
+  return (
+    <div className="min-h-screen pb-12">
+      <header className="sticky top-0 z-30 glass border-b border-border/40">
+        <div className="mx-auto max-w-[1400px] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to={`/painel/loja/${store.id}`} className="grid h-9 w-9 place-items-center rounded-full bg-card border border-border"><ArrowLeft className="h-4 w-4" /></Link>
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Gestor de Pedidos</p>
+              <h1 className="font-semibold truncate">{store.name}</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={() => setSoundOn(!soundOn)} className={`inline-flex items-center gap-2 h-10 px-4 rounded-full border text-sm ${soundOn ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
+              {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />} Som
+            </button>
+            {pushOn ? (
+              <span className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-success/60 text-success text-sm">
+                <Bell className="h-4 w-4" /> Push ativo
+              </span>
+            ) : (
+              <button onClick={enablePush} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
+                <BellOff className="h-4 w-4" /> Ativar notificação
+              </button>
+            )}
+            <button onClick={toggleAutoAccept} className={`inline-flex items-center gap-2 h-10 px-4 rounded-full border text-sm ${store.auto_accept ? "border-primary bg-primary/10 text-primary" : "border-border"}`}>
+              <Zap className="h-4 w-4" /> Auto-aceitar {store.auto_accept ? "ON" : "OFF"}
+            </button>
+            <Link to={`/painel/loja/${store.id}/relatorios`} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
+              Relatórios
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1400px] px-4 pt-6">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {COLUMNS.map((col, i) => (
+            <div key={col.title} className={`rounded-3xl bg-card/60 border ${col.tone} p-3 min-h-[60vh]`}>
+              <div className="flex items-center justify-between px-2 py-2">
+                <h2 className="font-semibold text-sm">{col.title}</h2>
+                <span className="text-xs text-muted-foreground">{filteredByCol[i].length}</span>
+              </div>
+              <div className="space-y-2">
+                {filteredByCol[i].length === 0 && (
+                  <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
+                )}
+                {filteredByCol[i].map(o => (
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="w-full text-left rounded-2xl bg-background border border-border p-3 hover:border-primary/50 transition group">
+        <div className="flex items-center justify-between">
+          <span className="font-mono font-semibold text-primary">#{order.code}</span>
+          <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+        </div>
+        <p className="font-medium mt-1 truncate">{order.customer_name}</p>
+        <p className="text-xs text-muted-foreground truncate">{order.delivery_address}</p>
+        <div className="flex items-center justify-between mt-2">
+          <span className="text-xs text-muted-foreground">{PAYMENT_LABEL[order.payment_method]}</span>
+          <span className="font-semibold text-sm">{formatBRL(order.total)}</span>
+        </div>
+        <QuickActions order={order} onStatus={onStatus} />
+      </button>
+      {open && <OrderDetailModal order={order} onClose={() => setOpen(false)} onStatus={onStatus} />}
+    </>
+  );
+}
+
+function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  if (order.status === "pending") return (
+    <div className="flex gap-2 mt-3" onClick={stop}>
+      <button onClick={() => onStatus(order.id, "rejected", "Recusado pela loja")} className="flex-1 h-9 rounded-full bg-card border border-border text-xs hover:border-destructive hover:text-destructive">Recusar</button>
+      <button onClick={() => onStatus(order.id, "accepted")} className="flex-1 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" />Aceitar</button>
+    </div>
+  );
+  if (order.status === "accepted") return (
+    <button onClick={(e) => { stop(e); onStatus(order.id, "preparing"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><ChefHat className="h-3.5 w-3.5" />Marcar em preparo</button>
+  );
+  if (order.status === "preparing") return (
+    <button onClick={(e) => { stop(e); onStatus(order.id, "on_the_way"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><Bike className="h-3.5 w-3.5" />Saiu p/ entrega</button>
+  );
+  if (order.status === "on_the_way" || order.status === "ready") return (
+    <button onClick={(e) => { stop(e); onStatus(order.id, "delivered"); }} className="w-full mt-3 h-9 rounded-full bg-success text-background font-semibold text-xs inline-flex items-center justify-center gap-1"><PackageCheck className="h-3.5 w-3.5" />Marcar entregue</button>
+  );
+  return null;
+}
+
+function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+  const { user } = useAuth();
+  const [items, setItems] = useState<OrderItemRow[]>([]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.from("order_items").select("*").eq("order_id", order.id).order("created_at");
+      setItems((data ?? []) as unknown as OrderItemRow[]);
+    })();
+  }, [order.id]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm grid place-items-center p-4 animate-fade-in" onClick={onClose}>
+      <div className="bg-card border border-border rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-card border-b border-border px-5 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">Pedido</p>
+            <h2 className="font-semibold">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
+          </div>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-5 space-y-5">
+          <section className="grid sm:grid-cols-2 gap-3 text-sm">
+            <div className="rounded-2xl bg-background border border-border p-3">
+              <p className="text-xs text-muted-foreground">Cliente</p>
+              <p className="font-medium">{order.customer_name}</p>
+              <a href={`tel:${order.customer_phone}`} className="text-primary text-sm">{order.customer_phone}</a>
+            </div>
+            <div className="rounded-2xl bg-background border border-border p-3">
+              <p className="text-xs text-muted-foreground">Entrega</p>
+              <p className="font-medium">{order.delivery_address}</p>
+              {order.delivery_complement && <p className="text-xs text-muted-foreground">{order.delivery_complement}</p>}
+            </div>
+          </section>
+
+          {order.delivery_notes && (
+            <div className="rounded-2xl bg-warning/10 border border-warning/30 p-3 text-sm">
+              <p className="text-xs text-warning font-semibold mb-1">Observações</p>
+              {order.delivery_notes}
+            </div>
+          )}
+
+          <section>
+            <p className="font-semibold mb-2 text-sm">Itens</p>
+            <ul className="space-y-2 text-sm">
+              {items.map(it => (
+                <li key={it.id} className="flex items-center justify-between rounded-xl bg-background border border-border px-3 py-2">
+                  <span><span className="text-primary font-semibold mr-2">{it.quantity}×</span>{it.name}</span>
+                  <span>{formatBRL(it.line_total)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 text-sm space-y-1">
+              <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatBRL(order.subtotal)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Entrega</span><span>{formatBRL(order.delivery_fee)}</span></div>
+              {Number(order.discount) > 0 && <div className="flex justify-between text-success"><span>Desconto</span><span>-{formatBRL(order.discount)}</span></div>}
+              <div className="flex justify-between font-semibold pt-2 border-t border-border mt-2">
+                <span>Total</span><span className="text-gradient">{formatBRL(order.total)}</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">Pagamento: {PAYMENT_LABEL[order.payment_method]}{order.change_for ? ` • Troco para ${formatBRL(order.change_for)}` : ""}</p>
+            </div>
+          </section>
+
+          <section>
+            <p className="font-semibold mb-2 text-sm flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Chat com o cliente</p>
+            <OrderChat orderId={order.id} storeId={order.store_id} sender="store" senderUserId={user?.id ?? null} />
+          </section>
+
+          <section className="flex flex-wrap gap-2 sticky bottom-0 bg-card pt-3 -mx-5 px-5 pb-5 border-t border-border">
+            {order.status === "pending" && <>
+              <button onClick={() => { onStatus(order.id, "rejected", "Recusado pela loja"); onClose(); }} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive">Recusar</button>
+              <button onClick={() => { onStatus(order.id, "accepted"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Aceitar pedido</button>
+            </>}
+            {order.status === "accepted" && <button onClick={() => { onStatus(order.id, "preparing"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em preparo</button>}
+            {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Saiu p/ entrega</button>}
+            {(order.status === "on_the_way" || order.status === "ready") && <button onClick={() => { onStatus(order.id, "delivered"); onClose(); }} className="h-11 px-5 rounded-full bg-success text-background font-semibold">Marcar entregue</button>}
+            {!["delivered","canceled","rejected"].includes(order.status) && (
+              <button onClick={() => { onStatus(order.id, "canceled", "Cancelado pela loja"); onClose(); }} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive ml-auto">Cancelar</button>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
