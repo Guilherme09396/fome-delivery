@@ -21,6 +21,11 @@ export type Store = {
   min_order: number;
   is_active: boolean;
   is_paused: boolean;
+  auto_accept: boolean;
+  default_prep_minutes: number;
+  accepted_payment_methods: string[];
+  phone: string | null;
+  address: string | null;
 };
 
 export type MenuCategory = {
@@ -41,6 +46,8 @@ export type MenuItem = {
   is_popular: boolean;
   is_available: boolean;
   position: number;
+  promo_price: number | null;
+  is_paused: boolean;
 };
 
 export const formatBRL = (n: number) =>
@@ -55,3 +62,84 @@ export const DAYS: { key: keyof WeekHours; label: string }[] = [
   { key: "sat", label: "Sábado" },
   { key: "sun", label: "Domingo" },
 ];
+
+export type OrderStatus =
+  | "pending" | "accepted" | "preparing" | "ready"
+  | "on_the_way" | "delivered" | "canceled" | "rejected";
+
+export type PaymentMethod = "cash" | "pix" | "card_on_delivery" | "online";
+export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
+
+export type Order = {
+  id: string;
+  code: string;
+  store_id: string;
+  customer_user_id: string | null;
+  customer_name: string;
+  customer_phone: string;
+  delivery_address: string;
+  delivery_complement: string | null;
+  delivery_notes: string | null;
+  status: OrderStatus;
+  subtotal: number;
+  delivery_fee: number;
+  discount: number;
+  total: number;
+  payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
+  change_for: number | null;
+  estimated_minutes: number | null;
+  accepted_at: string | null;
+  ready_at: string | null;
+  delivered_at: string | null;
+  canceled_at: string | null;
+  cancel_reason: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OrderItemRow = {
+  id: string;
+  order_id: string;
+  item_id: string | null;
+  name: string;
+  unit_price: number;
+  quantity: number;
+  notes: string | null;
+  modifiers: any;
+  line_total: number;
+  created_at: string;
+};
+
+export type ChatMessage = {
+  id: string;
+  order_id: string;
+  store_id: string;
+  sender: "customer" | "store" | "system";
+  sender_user_id: string | null;
+  content: string;
+  read_by_customer: boolean;
+  read_by_store: boolean;
+  created_at: string;
+};
+
+export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  pending: "Aguardando aceite",
+  accepted: "Aceito",
+  preparing: "Em preparo",
+  ready: "Pronto",
+  on_the_way: "Saiu para entrega",
+  delivered: "Entregue",
+  canceled: "Cancelado",
+  rejected: "Recusado",
+};
+
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  cash: "Dinheiro",
+  pix: "Pix na entrega",
+  card_on_delivery: "Cartão na entrega",
+  online: "Online",
+};
+
+export const effectivePrice = (it: { price: number; promo_price: number | null }) =>
+  it.promo_price && it.promo_price > 0 ? Number(it.promo_price) : Number(it.price);
