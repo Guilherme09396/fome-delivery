@@ -370,10 +370,18 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
                   <div className="flex-1 grid sm:grid-cols-2 gap-2">
                     <input value={i.name} onChange={e => updItem(i.id, { name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
                     <input type="number" step="0.5" value={i.price} onChange={e => updItem(i.id, { price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
+                    <div className="sm:col-span-2 flex items-center gap-2">
+                      <Tag className="h-4 w-4 text-warning" />
+                      <input type="number" step="0.5" value={i.promo_price ?? ""} onChange={e => updItem(i.id, { promo_price: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Preço promocional (opcional)" className="flex-1 h-10 rounded-lg bg-background border border-border px-3" />
+                    </div>
                     <textarea value={i.description ?? ""} onChange={e => updItem(i.id, { description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
                     <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
                       <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_popular} onChange={e => updItem(i.id, { is_popular: e.target.checked })} />Popular</label>
                       <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_available} onChange={e => updItem(i.id, { is_available: e.target.checked })} />Disponível</label>
+                      <label className={`text-xs inline-flex items-center gap-1.5 ${i.is_paused ? "text-warning" : ""}`}>
+                        <input type="checkbox" checked={i.is_paused} onChange={e => updItem(i.id, { is_paused: e.target.checked })} />
+                        Pausado
+                      </label>
                       <div className="ml-auto flex gap-2">
                         <button onClick={() => saveItem(i.id)} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium">Salvar item</button>
                         <button onClick={() => delItem(i.id)} className="h-9 w-9 grid place-items-center rounded-lg bg-card border border-border text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
