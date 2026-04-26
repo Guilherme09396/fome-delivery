@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours } from "@/types/store";
@@ -94,6 +94,8 @@ export default function StoreEditor() {
           </div>
           <div className="flex items-center gap-2">
             <Link to={`/loja/${store.slug}`} target="_blank" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60"><Eye className="h-4 w-4" />Ver loja</Link>
+            <Link to={`/painel/loja/${store.id}/pedidos`} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60"><ListOrdered className="h-4 w-4" />Pedidos</Link>
+            <Link to={`/painel/loja/${store.id}/relatorios`} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60"><BarChart3 className="h-4 w-4" />Relatórios</Link>
             <button onClick={save} disabled={saving} className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow disabled:opacity-60">
               <Save className="h-4 w-4" />{saving ? "Salvando" : "Salvar"}
             </button>
