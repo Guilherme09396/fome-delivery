@@ -86,44 +86,42 @@ export default function Cart() {
     if (belowMin) { toast.error(`Pedido mínimo: ${formatBRL(minOrder)}`); return; }
     setSubmitting(true);
 
-    const { data: order, error } = await supabase.from("orders").insert({
-      store_id: store.id,
-      customer_user_id: user?.id ?? null,
-      customer_name: name.trim(),
-      customer_phone: phone.trim(),
-      delivery_address: address.trim(),
-      delivery_complement: complement.trim() || null,
-      delivery_notes: notes.trim() || null,
-      subtotal,
-      delivery_fee: fee,
-      discount,
-      total,
-      payment_method: pay,
-      change_for: pay === "cash" && changeFor ? Number(changeFor) : null,
-      estimated_minutes: store.default_prep_minutes ?? 30,
-      status: store.auto_accept ? "accepted" : "pending",
-    }).select().single();
-
-    if (error || !order) {
-      setSubmitting(false);
-      toast.error(error?.message ?? "Falha ao criar pedido");
-      return;
-    }
-
     const itemsPayload = lines.map(l => ({
-      order_id: order.id,
       item_id: l.id,
       name: l.name,
       unit_price: l.price,
       quantity: l.qty,
       line_total: l.price * l.qty,
     }));
-    const { error: e2 } = await supabase.from("order_items").insert(itemsPayload);
-    if (e2) { setSubmitting(false); toast.error(e2.message); return; }
+
+    const { data, error } = await supabase.rpc("create_order_with_items", {
+      _store_id: store.id,
+      _customer_name: name.trim(),
+      _customer_phone: phone.trim(),
+      _delivery_address: address.trim(),
+      _delivery_complement: complement.trim(),
+      _delivery_notes: notes.trim(),
+      _subtotal: subtotal,
+      _delivery_fee: fee,
+      _discount: discount,
+      _total: total,
+      _payment_method: pay,
+      _change_for: pay === "cash" && changeFor ? Number(changeFor) : null,
+      _estimated_minutes: store.default_prep_minutes ?? 30,
+      _auto_accept: !!store.auto_accept,
+      _items: itemsPayload as any,
+    });
+
+    const created = Array.isArray(data) ? data[0] : (data as any);
+    if (error || !created?.id) {
+      setSubmitting(false);
+      toast.error(error?.message ?? "Falha ao criar pedido");
+      return;
+    }
 
     setSubmitting(false);
     clear();
-    nav(`/loja/${slug}/order/${order.id}`);
+    nav(`/loja/${slug}/order/${created.id}`);
   };
 
   return (
