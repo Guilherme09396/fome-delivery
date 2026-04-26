@@ -11,6 +11,8 @@ import OrderTracking from "./pages/OrderTracking.tsx";
 import Auth from "./pages/Auth.tsx";
 import Painel from "./pages/Painel.tsx";
 import StoreEditor from "./pages/StoreEditor.tsx";
+import OrderManager from "./pages/OrderManager.tsx";
+import Reports from "./pages/Reports.tsx";
 import { CartProvider } from "./context/CartContext";
 
 const queryClient = new QueryClient();
@@ -30,6 +32,8 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/painel" element={<Painel />} />
             <Route path="/painel/loja/:id" element={<StoreEditor />} />
+            <Route path="/painel/loja/:id/pedidos" element={<OrderManager />} />
+            <Route path="/painel/loja/:id/relatorios" element={<Reports />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

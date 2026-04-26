@@ -14,28 +14,85 @@ export type Database = {
   }
   public: {
     Tables: {
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          order_id: string
+          read_by_customer: boolean
+          read_by_store: boolean
+          sender: Database["public"]["Enums"]["chat_sender"]
+          sender_user_id: string | null
+          store_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          order_id: string
+          read_by_customer?: boolean
+          read_by_store?: boolean
+          sender: Database["public"]["Enums"]["chat_sender"]
+          sender_user_id?: string | null
+          store_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          order_id?: string
+          read_by_customer?: boolean
+          read_by_store?: boolean
+          sender?: Database["public"]["Enums"]["chat_sender"]
+          sender_user_id?: string | null
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       menu_categories: {
         Row: {
           created_at: string
           id: string
+          is_paused: boolean
           name: string
           position: number
+          schedule: Json | null
           store_id: string
           updated_at: string
         }
         Insert: {
           created_at?: string
           id?: string
+          is_paused?: boolean
           name: string
           position?: number
+          schedule?: Json | null
           store_id: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           id?: string
+          is_paused?: boolean
           name?: string
           position?: number
+          schedule?: Json | null
           store_id?: string
           updated_at?: string
         }
@@ -57,10 +114,13 @@ export type Database = {
           id: string
           image_url: string | null
           is_available: boolean
+          is_paused: boolean
           is_popular: boolean
           name: string
           position: number
           price: number
+          promo_price: number | null
+          schedule: Json | null
           store_id: string
           updated_at: string
         }
@@ -71,10 +131,13 @@ export type Database = {
           id?: string
           image_url?: string | null
           is_available?: boolean
+          is_paused?: boolean
           is_popular?: boolean
           name: string
           position?: number
           price?: number
+          promo_price?: number | null
+          schedule?: Json | null
           store_id: string
           updated_at?: string
         }
@@ -85,10 +148,13 @@ export type Database = {
           id?: string
           image_url?: string | null
           is_available?: boolean
+          is_paused?: boolean
           is_popular?: boolean
           name?: string
           position?: number
           price?: number
+          promo_price?: number | null
+          schedule?: Json | null
           store_id?: string
           updated_at?: string
         }
@@ -102,6 +168,333 @@ export type Database = {
           },
           {
             foreignKeyName: "menu_items_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      modifier_groups: {
+        Row: {
+          created_at: string
+          id: string
+          is_required: boolean
+          item_id: string
+          max_select: number
+          min_select: number
+          name: string
+          position: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          item_id: string
+          max_select?: number
+          min_select?: number
+          name: string
+          position?: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          item_id?: string
+          max_select?: number
+          min_select?: number
+          name?: string
+          position?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "modifier_groups_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "menu_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "modifier_groups_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      modifiers: {
+        Row: {
+          created_at: string
+          group_id: string
+          id: string
+          is_available: boolean
+          is_paused: boolean
+          name: string
+          position: number
+          price_delta: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          group_id: string
+          id?: string
+          is_available?: boolean
+          is_paused?: boolean
+          name: string
+          position?: number
+          price_delta?: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          id?: string
+          is_available?: boolean
+          is_paused?: boolean
+          name?: string
+          position?: number
+          price_delta?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "modifiers_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "modifier_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "modifiers_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_items: {
+        Row: {
+          created_at: string
+          id: string
+          item_id: string | null
+          line_total: number
+          modifiers: Json | null
+          name: string
+          notes: string | null
+          order_id: string
+          quantity: number
+          unit_price: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          line_total: number
+          modifiers?: Json | null
+          name: string
+          notes?: string | null
+          order_id: string
+          quantity: number
+          unit_price: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          line_total?: number
+          modifiers?: Json | null
+          name?: string
+          notes?: string | null
+          order_id?: string
+          quantity?: number
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "menu_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_status_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: string
+          note: string | null
+          order_id: string
+          status: Database["public"]["Enums"]["order_status"]
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          order_id: string
+          status: Database["public"]["Enums"]["order_status"]
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          order_id?: string
+          status?: Database["public"]["Enums"]["order_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_history_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          accepted_at: string | null
+          cancel_reason: string | null
+          canceled_at: string | null
+          change_for: number | null
+          code: string
+          created_at: string
+          customer_name: string
+          customer_phone: string
+          customer_user_id: string | null
+          delivered_at: string | null
+          delivery_address: string
+          delivery_complement: string | null
+          delivery_fee: number
+          delivery_notes: string | null
+          discount: number
+          estimated_minutes: number | null
+          id: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_status: Database["public"]["Enums"]["payment_status"]
+          ready_at: string | null
+          status: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal: number
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          cancel_reason?: string | null
+          canceled_at?: string | null
+          change_for?: number | null
+          code?: string
+          created_at?: string
+          customer_name: string
+          customer_phone: string
+          customer_user_id?: string | null
+          delivered_at?: string | null
+          delivery_address: string
+          delivery_complement?: string | null
+          delivery_fee?: number
+          delivery_notes?: string | null
+          discount?: number
+          estimated_minutes?: number | null
+          id?: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          payment_status?: Database["public"]["Enums"]["payment_status"]
+          ready_at?: string | null
+          status?: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal?: number
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          cancel_reason?: string | null
+          canceled_at?: string | null
+          change_for?: number | null
+          code?: string
+          created_at?: string
+          customer_name?: string
+          customer_phone?: string
+          customer_user_id?: string | null
+          delivered_at?: string | null
+          delivery_address?: string
+          delivery_complement?: string | null
+          delivery_fee?: number
+          delivery_notes?: string | null
+          discount?: number
+          estimated_minutes?: number | null
+          id?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          payment_status?: Database["public"]["Enums"]["payment_status"]
+          ready_at?: string | null
+          status?: Database["public"]["Enums"]["order_status"]
+          store_id?: string
+          subtotal?: number
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          store_id: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          store_id: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          store_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_store_id_fkey"
             columns: ["store_id"]
             isOneToOne: false
             referencedRelation: "stores"
@@ -138,9 +531,13 @@ export type Database = {
       stores: {
         Row: {
           accent_color: string
+          accepted_payment_methods: string[]
+          address: string | null
+          auto_accept: boolean
           banner_url: string | null
           created_at: string
           cuisine: string | null
+          default_prep_minutes: number
           delivery_fee: number
           delivery_radius_km: number
           description: string | null
@@ -153,15 +550,20 @@ export type Database = {
           menu_layout: string
           min_order: number
           name: string
+          phone: string | null
           slug: string
           theme_mode: string
           updated_at: string
         }
         Insert: {
           accent_color?: string
+          accepted_payment_methods?: string[]
+          address?: string | null
+          auto_accept?: boolean
           banner_url?: string | null
           created_at?: string
           cuisine?: string | null
+          default_prep_minutes?: number
           delivery_fee?: number
           delivery_radius_km?: number
           description?: string | null
@@ -174,15 +576,20 @@ export type Database = {
           menu_layout?: string
           min_order?: number
           name: string
+          phone?: string | null
           slug: string
           theme_mode?: string
           updated_at?: string
         }
         Update: {
           accent_color?: string
+          accepted_payment_methods?: string[]
+          address?: string | null
+          auto_accept?: boolean
           banner_url?: string | null
           created_at?: string
           cuisine?: string | null
+          default_prep_minutes?: number
           delivery_fee?: number
           delivery_radius_km?: number
           description?: string | null
@@ -195,6 +602,7 @@ export type Database = {
           menu_layout?: string
           min_order?: number
           name?: string
+          phone?: string | null
           slug?: string
           theme_mode?: string
           updated_at?: string
@@ -227,6 +635,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_read_order: {
+        Args: { _order_id: string; _user_id: string }
+        Returns: boolean
+      }
+      generate_order_code: { Args: never; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -241,6 +654,18 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "store_owner"
+      chat_sender: "customer" | "store" | "system"
+      order_status:
+        | "pending"
+        | "accepted"
+        | "preparing"
+        | "ready"
+        | "on_the_way"
+        | "delivered"
+        | "canceled"
+        | "rejected"
+      payment_method: "cash" | "pix" | "card_on_delivery" | "online"
+      payment_status: "pending" | "paid" | "refunded" | "failed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -369,6 +794,19 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "store_owner"],
+      chat_sender: ["customer", "store", "system"],
+      order_status: [
+        "pending",
+        "accepted",
+        "preparing",
+        "ready",
+        "on_the_way",
+        "delivered",
+        "canceled",
+        "rejected",
+      ],
+      payment_method: ["cash", "pix", "card_on_delivery", "online"],
+      payment_status: ["pending", "paid", "refunded", "failed"],
     },
   },
 } as const

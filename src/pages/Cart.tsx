@@ -1,25 +1,62 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Trash2, Tag, CreditCard, Wallet, QrCode } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, Trash2, Tag, CreditCard, Wallet, QrCode, MapPin, User } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useStoreBySlug } from "@/hooks/useStore";
+import { useAuth } from "@/hooks/useAuth";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import QuantityStepper from "@/components/delivery/QuantityStepper";
-import { formatBRL } from "@/types/store";
+import { formatBRL, type PaymentMethod, PAYMENT_LABEL } from "@/types/store";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+const PAY_OPTIONS: { id: PaymentMethod; Icon: any }[] = [
+  { id: "pix", Icon: QrCode },
+  { id: "card_on_delivery", Icon: CreditCard },
+  { id: "cash", Icon: Wallet },
+];
 
 export default function Cart() {
   const { slug } = useParams();
   const { store } = useStoreBySlug(slug);
+  const { user } = useAuth();
   const { lines, setQty, remove, subtotal, clear } = useCart();
   const nav = useNavigate();
+
   const [coupon, setCoupon] = useState("");
-  const [pay, setPay] = useState<"pix" | "card" | "cash">("pix");
+  const [pay, setPay] = useState<PaymentMethod>("pix");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [complement, setComplement] = useState("");
+  const [notes, setNotes] = useState("");
+  const [changeFor, setChangeFor] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
-  const fee = store?.delivery_fee ?? 0;
+  // Pré-fill se logado
+  useEffect(() => {
+    if (user?.user_metadata) {
+      if (!name && user.user_metadata.full_name) setName(user.user_metadata.full_name);
+      if (!phone && user.user_metadata.phone) setPhone(user.user_metadata.phone);
+    }
+  }, [user]); // eslint-disable-line
+
+  const fee = Number(store?.delivery_fee ?? 0);
   const discount = coupon.trim().toUpperCase() === "FOME10" ? subtotal * 0.1 : 0;
-  const total = subtotal + Number(fee) - discount;
+  const total = subtotal + fee - discount;
+  const minOrder = Number(store?.min_order ?? 0);
+  const belowMin = subtotal < minOrder;
+
+  const allowedPayments = useMemo<PaymentMethod[]>(() => {
+    const arr = (store?.accepted_payment_methods ?? ["cash","pix","card_on_delivery"]) as PaymentMethod[];
+    return arr;
+  }, [store]);
+
+  useEffect(() => {
+    if (allowedPayments.length && !allowedPayments.includes(pay)) setPay(allowedPayments[0]);
+  }, [allowedPayments]); // eslint-disable-line
 
   if (lines.length === 0) {
     return (
@@ -40,17 +77,54 @@ export default function Cart() {
     );
   }
 
-  const finish = () => {
-    const id = Math.random().toString(36).slice(2, 8).toUpperCase();
-    nav(`/loja/${slug}/order/${id}`);
-    setTimeout(() => clear(), 300);
-  };
+  const finish = async () => {
+    if (!store) return;
+    if (!name.trim() || !phone.trim() || !address.trim()) {
+      toast.error("Preencha nome, telefone e endereço");
+      return;
+    }
+    if (belowMin) { toast.error(`Pedido mínimo: ${formatBRL(minOrder)}`); return; }
+    setSubmitting(true);
 
-  const payOptions = [
-    { id: "pix", label: "Pix", Icon: QrCode },
-    { id: "card", label: "Cartão", Icon: CreditCard },
-    { id: "cash", label: "Dinheiro", Icon: Wallet },
-  ] as const;
+    const { data: order, error } = await supabase.from("orders").insert({
+      store_id: store.id,
+      customer_user_id: user?.id ?? null,
+      customer_name: name.trim(),
+      customer_phone: phone.trim(),
+      delivery_address: address.trim(),
+      delivery_complement: complement.trim() || null,
+      delivery_notes: notes.trim() || null,
+      subtotal,
+      delivery_fee: fee,
+      discount,
+      total,
+      payment_method: pay,
+      change_for: pay === "cash" && changeFor ? Number(changeFor) : null,
+      estimated_minutes: store.default_prep_minutes ?? 30,
+      status: store.auto_accept ? "accepted" : "pending",
+    }).select().single();
+
+    if (error || !order) {
+      setSubmitting(false);
+      toast.error(error?.message ?? "Falha ao criar pedido");
+      return;
+    }
+
+    const itemsPayload = lines.map(l => ({
+      order_id: order.id,
+      item_id: l.id,
+      name: l.name,
+      unit_price: l.price,
+      quantity: l.qty,
+      line_total: l.price * l.qty,
+    }));
+    const { error: e2 } = await supabase.from("order_items").insert(itemsPayload);
+    if (e2) { setSubmitting(false); toast.error(e2.message); return; }
+
+    setSubmitting(false);
+    clear();
+    nav(`/loja/${slug}/order/${order.id}`);
+  };
 
   return (
     <div className="min-h-screen pb-40">
@@ -83,40 +157,67 @@ export default function Cart() {
           ))}
         </section>
 
+        <section className="rounded-2xl bg-card border border-border p-4 space-y-3">
+          <h3 className="text-sm font-semibold flex items-center gap-2"><User className="h-4 w-4 text-primary" />Seus dados</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input value={name} onChange={e => setName(e.target.value)} placeholder="Nome completo"
+              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+            <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Telefone (WhatsApp)"
+              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-card border border-border p-4 space-y-3">
+          <h3 className="text-sm font-semibold flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" />Endereço de entrega</h3>
+          <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Rua, número, bairro"
+            className="w-full h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+          <input value={complement} onChange={e => setComplement(e.target.value)} placeholder="Complemento (apto, casa)"
+            className="w-full h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+          <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Observações (ponto de referência, sem cebola, etc)" rows={2}
+            className="w-full rounded-xl bg-background border border-border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+        </section>
+
         <section>
           <label className="text-sm font-medium flex items-center gap-2 mb-2"><Tag className="h-4 w-4 text-primary" />Cupom</label>
           <input value={coupon} onChange={e => setCoupon(e.target.value)} placeholder="Tente FOME10"
-            className="w-full h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60 focus:border-primary transition" />
+            className="w-full h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
           {discount > 0 && <p className="text-success text-sm mt-2">✓ Cupom aplicado: -{formatBRL(discount)}</p>}
         </section>
 
         <section>
-          <h3 className="text-sm font-medium mb-3">Pagamento</h3>
+          <h3 className="text-sm font-medium mb-3">Pagamento na entrega</h3>
           <div className="grid grid-cols-3 gap-2">
-            {payOptions.map(({ id, label, Icon }) => (
+            {PAY_OPTIONS.filter(o => allowedPayments.includes(o.id)).map(({ id, Icon }) => (
               <button key={id} onClick={() => setPay(id)}
                 className={`flex flex-col items-center gap-2 rounded-xl border p-4 transition-all ${pay === id ? "border-primary bg-primary/10 text-primary" : "border-border bg-card hover:border-primary/50"}`}>
-                <Icon className="h-5 w-5" /><span className="text-sm font-medium">{label}</span>
+                <Icon className="h-5 w-5" /><span className="text-xs font-medium text-center leading-tight">{PAYMENT_LABEL[id]}</span>
               </button>
             ))}
           </div>
+          {pay === "cash" && (
+            <div className="mt-3">
+              <label className="text-xs text-muted-foreground">Troco para quanto?</label>
+              <input type="number" value={changeFor} onChange={e => setChangeFor(e.target.value)} placeholder="Ex: 100" className="w-full h-11 rounded-xl bg-card border border-border px-4 mt-1 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+            </div>
+          )}
         </section>
 
         <section className="rounded-2xl bg-card border border-border p-4 space-y-2 text-sm">
           <Row label="Subtotal" value={formatBRL(subtotal)} />
-          <Row label="Taxa de entrega" value={Number(fee) === 0 ? "Grátis" : formatBRL(Number(fee))} />
+          <Row label="Taxa de entrega" value={fee === 0 ? "Grátis" : formatBRL(fee)} />
           {discount > 0 && <Row label="Desconto" value={`-${formatBRL(discount)}`} accent="success" />}
           <div className="border-t border-border pt-2 mt-2 flex items-center justify-between">
             <span className="font-semibold">Total</span>
             <span className="font-bold text-lg text-gradient">{formatBRL(total)}</span>
           </div>
+          {belowMin && <p className="text-warning text-xs">Pedido mínimo: {formatBRL(minOrder)}</p>}
         </section>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-40 glass border-t border-border/40 px-4 py-4">
         <div className="mx-auto max-w-2xl">
-          <button onClick={finish} className="w-full h-14 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow transition-transform hover:scale-[1.01] active:scale-[0.99]">
-            Finalizar pedido • {formatBRL(total)}
+          <button onClick={finish} disabled={submitting || belowMin} className="w-full h-14 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed">
+            {submitting ? "Enviando pedido..." : `Finalizar pedido • ${formatBRL(total)}`}
           </button>
         </div>
       </div>

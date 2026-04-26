@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, LogOut, Store as StoreIcon, ExternalLink, Settings } from "lucide-react";
+import { Plus, LogOut, Store as StoreIcon, ExternalLink, Settings, ListOrdered } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyStores } from "@/hooks/useStore";
 import { supabase } from "@/integrations/supabase/client";
@@ -109,6 +109,9 @@ export default function Painel() {
                 <div className="mt-4 flex gap-2">
                   <Link to={`/painel/loja/${s.id}`} className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-gradient-primary text-primary-foreground font-medium text-sm shadow-glow">
                     <Settings className="h-4 w-4" />Gerenciar
+                  </Link>
+                  <Link to={`/painel/loja/${s.id}/pedidos`} className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-card border border-border hover:border-primary/40" title="Pedidos">
+                    <ListOrdered className="h-4 w-4" />
                   </Link>
                   <Link to={`/loja/${s.slug}`} target="_blank" className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-card border border-border hover:border-primary/40">
                     <ExternalLink className="h-4 w-4" />
