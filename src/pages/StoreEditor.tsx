@@ -387,44 +387,150 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
       {cats.map(c => {
         const its = items.filter(i => i.category_id === c.id);
         return (
-          <Card key={c.id} title={c.name} action={
-            <button onClick={() => delCat(c.id)} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
-          }>
+          <Card
+            key={c.id}
+            title={c.is_paused ? `${c.name} ⏸` : c.name}
+            action={
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => togglePauseCat(c.id, !c.is_paused)}
+                  title={c.is_paused ? "Despausar categoria" : "Pausar categoria"}
+                  className={`p-2 rounded-md ${c.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
+                  {c.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                </button>
+                <button onClick={() => delCat(c.id)} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+              </div>
+            }
+          >
+            <CategorySchedule cat={c} onSave={(s) => saveCatSchedule(c.id, s)} />
+
             <div className="space-y-3">
               {its.map(i => (
-                <div key={i.id} className="rounded-2xl bg-card border border-border p-3 flex gap-3">
-                  <label className="h-20 w-20 rounded-xl bg-secondary overflow-hidden grid place-items-center cursor-pointer relative shrink-0">
-                    {i.image_url ? <img src={i.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
-                    <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && uploadItemImg(i.id, e.target.files[0])} />
-                  </label>
-                  <div className="flex-1 grid sm:grid-cols-2 gap-2">
-                    <input value={i.name} onChange={e => updItem(i.id, { name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
-                    <input type="number" step="0.5" value={i.price} onChange={e => updItem(i.id, { price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
-                    <div className="sm:col-span-2 flex items-center gap-2">
-                      <Tag className="h-4 w-4 text-warning" />
-                      <input type="number" step="0.5" value={i.promo_price ?? ""} onChange={e => updItem(i.id, { promo_price: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Preço promocional (opcional)" className="flex-1 h-10 rounded-lg bg-background border border-border px-3" />
-                    </div>
-                    <textarea value={i.description ?? ""} onChange={e => updItem(i.id, { description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
-                    <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
-                      <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_popular} onChange={e => updItem(i.id, { is_popular: e.target.checked })} />Popular</label>
-                      <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={i.is_available} onChange={e => updItem(i.id, { is_available: e.target.checked })} />Disponível</label>
-                      <label className={`text-xs inline-flex items-center gap-1.5 ${i.is_paused ? "text-warning" : ""}`}>
-                        <input type="checkbox" checked={i.is_paused} onChange={e => updItem(i.id, { is_paused: e.target.checked })} />
-                        Pausado
-                      </label>
-                      <div className="ml-auto flex gap-2">
-                        <button onClick={() => saveItem(i.id)} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium">Salvar item</button>
-                        <button onClick={() => delItem(i.id)} className="h-9 w-9 grid place-items-center rounded-lg bg-card border border-border text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <ItemEditorRow
+                  key={i.id}
+                  storeId={storeId}
+                  item={i}
+                  onChange={(patch) => updItem(i.id, patch)}
+                  onSave={() => saveItem(i.id)}
+                  onDelete={() => delItem(i.id)}
+                  onTogglePause={() => togglePauseItem(i.id, !i.is_paused)}
+                  onUploadImg={(f) => uploadItemImg(i.id, f)}
+                />
               ))}
               <button onClick={() => addItem(c.id)} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
             </div>
           </Card>
         );
       })}
+    </div>
+  );
+}
+
+/* ---------- Categoria: agendamento opcional ---------- */
+function CategorySchedule({ cat, onSave }: { cat: MenuCategory; onSave: (s: ItemSchedule) => void }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<ItemSchedule>(cat.schedule ?? emptySchedule());
+  return (
+    <div className="rounded-xl bg-background/50 border border-border">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between gap-2 p-3 text-sm">
+        <span className="inline-flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-primary" />
+          Agendamento da categoria
+          {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-primary/15 text-primary">Ativo</span>}
+        </span>
+        {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </button>
+      {open && (
+        <div className="p-3 pt-0 space-y-2">
+          <ScheduleEditor value={draft} onChange={setDraft} />
+          <button type="button" onClick={() => onSave(draft)} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-xs font-medium">
+            Salvar agendamento
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Item editor ---------- */
+function ItemEditorRow({
+  storeId, item, onChange, onSave, onDelete, onTogglePause, onUploadImg,
+}: {
+  storeId: string;
+  item: MenuItem;
+  onChange: (patch: Partial<MenuItem>) => void;
+  onSave: () => void;
+  onDelete: () => void;
+  onTogglePause: () => void;
+  onUploadImg: (f: File) => void;
+}) {
+  const [tab, setTab] = useState<null | "complementos" | "agendamento">(null);
+  return (
+    <div className={`rounded-2xl bg-card border p-3 ${item.is_paused ? "border-warning/40" : "border-border"}`}>
+      <div className="flex gap-3">
+        <label className="h-20 w-20 rounded-xl bg-secondary overflow-hidden grid place-items-center cursor-pointer relative shrink-0">
+          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
+          <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && onUploadImg(e.target.files[0])} />
+        </label>
+        <div className="flex-1 grid sm:grid-cols-2 gap-2">
+          <input value={item.name} onChange={e => onChange({ name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
+          <input type="number" step="0.5" value={item.price} onChange={e => onChange({ price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
+          <div className="sm:col-span-2 flex items-center gap-2">
+            <Tag className="h-4 w-4 text-warning" />
+            <input type="number" step="0.5" value={item.promo_price ?? ""} onChange={e => onChange({ promo_price: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Preço promocional (opcional)" className="flex-1 h-10 rounded-lg bg-background border border-border px-3" />
+            {item.promo_price && Number(item.promo_price) > 0 && (
+              <span className="text-[10px] uppercase font-bold px-2 py-1 rounded bg-warning/20 text-warning">PROMO</span>
+            )}
+          </div>
+          <textarea value={item.description ?? ""} onChange={e => onChange({ description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={item.is_popular} onChange={e => onChange({ is_popular: e.target.checked })} />Popular</label>
+            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={item.is_available} onChange={e => onChange({ is_available: e.target.checked })} />Disponível</label>
+            <button
+              type="button"
+              onClick={onTogglePause}
+              className={`text-xs inline-flex items-center gap-1.5 px-2 h-7 rounded-md border ${item.is_paused ? "border-warning text-warning bg-warning/10" : "border-border text-muted-foreground"}`}>
+              {item.is_paused ? <><Play className="h-3 w-3" />Despausar</> : <><Pause className="h-3 w-3" />Pausar</>}
+            </button>
+            <div className="ml-auto flex gap-2">
+              <button onClick={onSave} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium">Salvar item</button>
+              <button onClick={onDelete} className="h-9 w-9 grid place-items-center rounded-lg bg-card border border-border text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs avançadas */}
+      <div className="mt-3 flex gap-2 border-t border-border pt-3">
+        <button
+          type="button"
+          onClick={() => setTab(tab === "complementos" ? null : "complementos")}
+          className={`text-xs h-8 px-3 rounded-md inline-flex items-center gap-1.5 ${tab === "complementos" ? "bg-primary/15 text-primary" : "bg-background border border-border text-muted-foreground hover:text-primary"}`}>
+          <Layers className="h-3.5 w-3.5" />Complementos
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab(tab === "agendamento" ? null : "agendamento")}
+          className={`text-xs h-8 px-3 rounded-md inline-flex items-center gap-1.5 ${tab === "agendamento" ? "bg-primary/15 text-primary" : "bg-background border border-border text-muted-foreground hover:text-primary"}`}>
+          <Calendar className="h-3.5 w-3.5" />Agendamento
+          {item.schedule?.enabled && <span className="text-[9px] uppercase font-bold px-1.5 rounded bg-primary text-primary-foreground">ON</span>}
+        </button>
+      </div>
+
+      {tab === "complementos" && (
+        <div className="mt-3">
+          <ModifiersEditor storeId={storeId} itemId={item.id} />
+        </div>
+      )}
+      {tab === "agendamento" && (
+        <div className="mt-3 space-y-2">
+          <ScheduleEditor value={item.schedule ?? null} onChange={(s) => onChange({ schedule: s })} />
+          <p className="text-[11px] text-muted-foreground">Lembre de clicar em "Salvar item" para persistir o agendamento.</p>
+        </div>
+      )}
     </div>
   );
 }
