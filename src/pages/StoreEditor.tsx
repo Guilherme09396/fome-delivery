@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import type { Store, MenuCategory, MenuItem, WeekHours } from "@/types/store";
-import { DAYS, formatBRL } from "@/types/store";
+import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
+import { DAYS, formatBRL, emptySchedule } from "@/types/store";
+import ScheduleEditor from "@/components/store/ScheduleEditor";
+import ModifiersEditor from "@/components/store/ModifiersEditor";
 import { toast } from "sonner";
 
 const ACCENTS = [
