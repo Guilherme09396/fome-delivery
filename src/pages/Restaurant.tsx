@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, Clock, Bike, Plus, Flame } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
 import { useCart } from "@/context/CartContext";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import CartBar from "@/components/delivery/CartBar";
-import { formatBRL, effectivePrice } from "@/types/store";
+import { formatBRL, effectivePrice, type MenuItem } from "@/types/store";
+import { itemAvailability } from "@/lib/menuRules";
+import ItemModifiersDialog from "@/components/delivery/ItemModifiersDialog";
+import { toast } from "sonner";
 
 export default function RestaurantPage() {
   const { slug } = useParams();
@@ -13,13 +16,37 @@ export default function RestaurantPage() {
   const { add } = useCart();
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const nav = useNavigate();
+  const [openItem, setOpenItem] = useState<MenuItem | null>(null);
 
   useEffect(() => {
     if (store) applyStoreTheme(store);
     return () => { resetTheme(); };
   }, [store]);
 
-  const grouped = useMemo(() => categories.map(c => ({ ...c, items: items.filter(i => i.category_id === c.id && i.is_available && !i.is_paused) })), [categories, items]);
+  // Mostra todos os itens disponíveis (não apenas filtra por flag) — o status real
+  // (pausado / fora do horário) vira badge no card pra cliente saber.
+  const grouped = useMemo(
+    () => categories.map(c => ({
+      ...c,
+      items: items
+        .filter(i => i.category_id === c.id && i.is_available)
+        .map(i => ({ item: i, av: itemAvailability(i, c) })),
+    })),
+    [categories, items],
+  );
+
+  const onAddClick = async (item: MenuItem) => {
+    if (!store) return;
+    // Checar se item tem grupos de complementos
+    const { count } = await (await import("@/integrations/supabase/client")).supabase
+      .from("modifier_groups").select("id", { count: "exact", head: true }).eq("item_id", item.id);
+    if ((count ?? 0) > 0) {
+      setOpenItem(item);
+    } else {
+      add({ id: item.id, name: item.name, price: effectivePrice(item), image_url: item.image_url }, store.id, store.slug);
+      toast.success(`${item.name} adicionado`);
+    }
+  };
 
   if (notFound) return <Navigate to="/" replace />;
   if (loading || !store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
@@ -75,14 +102,18 @@ export default function RestaurantPage() {
         )}
         {grouped.map(cat => cat.items.length > 0 && (
           <section key={cat.id} ref={(el) => { sectionRefs.current[cat.id] = el; }}>
-            <h2 className="text-xl font-semibold tracking-tight mb-4">{cat.name}</h2>
+            <h2 className="text-xl font-semibold tracking-tight mb-4 flex items-center gap-2">
+              {cat.name}
+              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/20 text-warning">Pausada</span>}
+            </h2>
             <div className="space-y-3">
-              {cat.items.map((item, i) => (
-                <div key={item.id} className="group flex gap-4 rounded-2xl bg-card border border-border p-3 hover:border-primary/40 transition-all animate-fade-up" style={{ animationDelay: `${i * 40}ms` }}>
+              {cat.items.map(({ item, av }, i) => (
+                <div key={item.id} className={`group flex gap-4 rounded-2xl bg-card border p-3 transition-all animate-fade-up ${av.available ? "border-border hover:border-primary/40" : "border-border opacity-60"}`} style={{ animationDelay: `${i * 40}ms` }}>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       {item.is_popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
                       {item.promo_price && Number(item.promo_price) > 0 && <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-warning/20 text-warning">Promo</span>}
+                      {!av.available && <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{av.label}</span>}
                     </div>
                     <h3 className="font-semibold mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>}
@@ -97,8 +128,8 @@ export default function RestaurantPage() {
                     <div className="h-24 w-24 rounded-xl overflow-hidden bg-secondary">
                       {item.image_url ? <img src={item.image_url} alt={item.name} loading="lazy" className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-2xl opacity-30">🍴</div>}
                     </div>
-                    <button disabled={store.is_paused}
-                      onClick={() => { add({ id: item.id, name: item.name, price: effectivePrice(item), image_url: item.image_url }, store.id, store.slug); }}
+                    <button disabled={store.is_paused || !av.available}
+                      onClick={() => onAddClick(item)}
                       className="absolute -bottom-2 -right-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow transition-transform hover:scale-110 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
                       aria-label="Adicionar"><Plus className="h-5 w-5" /></button>
                   </div>
@@ -110,6 +141,22 @@ export default function RestaurantPage() {
       </div>
 
       <CartBar />
+
+      <ItemModifiersDialog
+        item={openItem}
+        onClose={() => setOpenItem(null)}
+        onConfirm={({ qty, notes, selected, unitPrice }) => {
+          if (!openItem || !store) return;
+          add({
+            id: openItem.id, name: openItem.name,
+            price: effectivePrice(openItem),
+            image_url: openItem.image_url,
+            modifiers: selected, notes, unitPrice, qty,
+          }, store.id, store.slug);
+          toast.success(`${openItem.name} adicionado`);
+          setOpenItem(null);
+        }}
+      />
     </div>
   );
 }
