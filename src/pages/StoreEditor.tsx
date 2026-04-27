@@ -322,7 +322,12 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
   const saveItem = async (id: string) => {
     const it = items.find(i => i.id === id); if (!it) return;
     const { id: _, store_id: __, category_id, ...rest } = it;
-    const { error } = await supabase.from("menu_items").update({ ...rest, price: Number(rest.price) }).eq("id", id);
+    const { error } = await supabase.from("menu_items").update({
+      ...rest,
+      price: Number(rest.price),
+      promo_price: rest.promo_price === null || rest.promo_price === undefined ? null : Number(rest.promo_price),
+      schedule: rest.schedule ?? null,
+    } as any).eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Item salvo");
   };
@@ -331,6 +336,29 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
     if (error) return toast.error(error.message);
     setItems(items.filter(i => i.id !== id));
   };
+  const togglePauseItem = async (id: string, paused: boolean) => {
+    updItem(id, { is_paused: paused });
+    const { error } = await supabase.from("menu_items").update({ is_paused: paused }).eq("id", id);
+    if (error) return toast.error(error.message);
+  };
+
+  const updCat = (id: string, patch: Partial<MenuCategory>) => {
+    setCats(cats.map(c => c.id === id ? { ...c, ...patch } as MenuCategory : c));
+  };
+
+  const togglePauseCat = async (id: string, paused: boolean) => {
+    updCat(id, { is_paused: paused });
+    const { error } = await supabase.from("menu_categories").update({ is_paused: paused }).eq("id", id);
+    if (error) return toast.error(error.message);
+  };
+
+  const saveCatSchedule = async (id: string, schedule: ItemSchedule) => {
+    updCat(id, { schedule });
+    const { error } = await supabase.from("menu_categories").update({ schedule } as any).eq("id", id);
+    if (error) return toast.error(error.message);
+    toast.success("Agendamento salvo");
+  };
+
   const uploadItemImg = async (id: string, file: File) => {
     const path = `${storeId}/items/${id}-${Date.now()}-${file.name}`;
     const { error } = await supabase.storage.from("store-assets").upload(path, file, { upsert: true });
