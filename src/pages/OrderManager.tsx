@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X, Volume2, VolumeX, Zap, MessageSquare } from "lucide-react";
+import {
+  ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
+  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useStoreOrders } from "@/hooks/useOrders";
@@ -10,34 +13,65 @@ import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
 import { toast } from "sonner";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
-  { key: ["pending"], title: "Novos", tone: "border-warning/40" },
-  { key: ["accepted","preparing"], title: "Em preparo", tone: "border-primary/40" },
-  { key: ["ready","on_the_way"], title: "Saiu p/ entrega", tone: "border-blue-500/40" },
-  { key: ["delivered"], title: "Concluídos hoje", tone: "border-success/40" },
+  { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
+  { key: ["accepted","preparing"],    title: "Em preparo",        tone: "border-primary/40" },
+  { key: ["ready","on_the_way"],      title: "Saiu p/ entrega",   tone: "border-blue-500/40" },
+  { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
 
-/** Beep curto via Web Audio (sem assets) */
-function useBeep() {
+/** Beep com controle de loop e duração. */
+function useBeeper() {
   const ctxRef = useRef<AudioContext | null>(null);
-  return () => {
-    try {
-      if (!ctxRef.current) ctxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const ctx = ctxRef.current!;
-      const seq = [880, 1175, 1480];
-      seq.forEach((freq, i) => {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = "sine"; o.frequency.value = freq;
-        g.gain.value = 0.0001;
-        o.connect(g); g.connect(ctx.destination);
-        const t = ctx.currentTime + i * 0.18;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-        o.start(t); o.stop(t + 0.18);
-      });
-    } catch (e) { /* noop */ }
+  const stopRef = useRef<(() => void) | null>(null);
+
+  const ensureCtx = () => {
+    if (!ctxRef.current) ctxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (ctxRef.current.state === "suspended") ctxRef.current.resume().catch(() => {});
+    return ctxRef.current!;
   };
+
+  const playOnce = (ctx: AudioContext, t0: number) => {
+    const seq = [880, 1175, 1480];
+    seq.forEach((freq, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      o.connect(g); g.connect(ctx.destination);
+      const t = t0 + i * 0.18;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.start(t); o.stop(t + 0.2);
+    });
+    return 0.18 * 3 + 0.2;
+  };
+
+  /** Toca em loop até `stop()` ser chamado. */
+  const startLoop = () => {
+    stop();
+    const ctx = ensureCtx();
+    let stopped = false;
+    const tick = () => {
+      if (stopped) return;
+      const dur = playOnce(ctx, ctx.currentTime + 0.02);
+      // próximo beep ~1.4s depois pra dar urgência mas não enlouquecer
+      const ms = Math.max(900, dur * 1000 + 400);
+      timer = window.setTimeout(tick, ms);
+    };
+    let timer = window.setTimeout(tick, 0);
+    stopRef.current = () => { stopped = true; clearTimeout(timer); };
+  };
+
+  /** Toca por aproximadamente `ms` milissegundos e para. */
+  const playFor = (ms: number) => {
+    startLoop();
+    window.setTimeout(() => stop(), ms);
+  };
+
+  const stop = () => { stopRef.current?.(); stopRef.current = null; };
+
+  useEffect(() => () => stop(), []);
+  return { startLoop, playFor, stop, ensureCtx };
 }
 
 export default function OrderManager() {
@@ -49,10 +83,10 @@ export default function OrderManager() {
 
   const [soundOn, setSoundOn] = useState(true);
   const [pushOn, setPushOn] = useState(false);
-  const beep = useBeep();
+  const beeper = useBeeper();
   const seenIdsRef = useRef<Set<string>>(new Set());
 
-  const { orders, refresh } = useStoreOrders(id);
+  const { orders } = useStoreOrders(id);
 
   // load store
   useEffect(() => {
@@ -67,38 +101,72 @@ export default function OrderManager() {
     })();
   }, [id, user, lauth]);
 
-  // detect novos pedidos -> beep + push (auto-aceitar é tratado no DB pelo flag, mas se a flag mudou via UI sem reload, tratamos aqui também)
+  // pendingCount → controla loop sonoro
+  const pendingIds = useMemo(
+    () => orders.filter(o => o.status === "pending").map(o => o.id).join(","),
+    [orders]
+  );
+  const hasPending = pendingIds.length > 0;
+
+  // Detecta novos pedidos para disparar push + auto-aceitar + beep curto
   useEffect(() => {
-    if (!orders.length) { orders.forEach(o => seenIdsRef.current.add(o.id)); return; }
+    if (!orders.length) return;
     const initial = seenIdsRef.current.size === 0;
-    const newPendings = orders.filter(o => o.status === "pending" && !seenIdsRef.current.has(o.id));
+    const newOnes = orders.filter(o => !seenIdsRef.current.has(o.id));
     orders.forEach(o => seenIdsRef.current.add(o.id));
     if (initial) return;
 
-    if (newPendings.length) {
-      if (soundOn) beep();
-      if (pushOn && "Notification" in window && Notification.permission === "granted") {
-        newPendings.forEach(o => {
-          new Notification(`Novo pedido #${o.code}`, {
+    const newPendings = newOnes.filter(o => o.status === "pending");
+    if (!newPendings.length) return;
+
+    // Push notification
+    if (pushOn && "Notification" in window && Notification.permission === "granted") {
+      newPendings.forEach(o => {
+        try {
+          const n = new Notification(`🛎️ Novo pedido #${o.code}`, {
             body: `${o.customer_name} • ${formatBRL(o.total)}`,
             tag: o.id,
+            requireInteraction: true,
           });
-        });
-      }
-      // Auto-aceitar
-      if (store?.auto_accept) {
-        newPendings.forEach(async o => {
-          await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
-        });
-      }
+          n.onclick = () => { window.focus(); n.close(); };
+        } catch (e) { /* noop */ }
+      });
     }
-  }, [orders]); // eslint-disable-line
+
+    // Auto-aceitar: beep curto (~7s) e aceita
+    if (store?.auto_accept) {
+      if (soundOn) beeper.playFor(7000);
+      newPendings.forEach(async o => {
+        await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+      });
+    }
+    // Sem auto-aceitar: o loop é controlado pelo efeito abaixo via hasPending
+  }, [orders.length]); // eslint-disable-line
+
+  // Loop sonoro enquanto houver pending (e som ligado e sem auto-aceite)
+  useEffect(() => {
+    if (!soundOn) { beeper.stop(); return; }
+    if (store?.auto_accept) return; // auto-aceite usa playFor
+    if (hasPending) beeper.startLoop();
+    else beeper.stop();
+    return () => beeper.stop();
+  }, [hasPending, soundOn, store?.auto_accept]); // eslint-disable-line
 
   const enablePush = async () => {
     if (!("Notification" in window)) { toast.error("Navegador não suporta notificações"); return; }
+    // destrava o AudioContext no mesmo gesto
+    beeper.ensureCtx();
     const perm = await Notification.requestPermission();
-    if (perm === "granted") { setPushOn(true); toast.success("Notificações ativadas"); }
-    else toast.error("Permissão negada");
+    if (perm === "granted") {
+      setPushOn(true);
+      toast.success("Notificações ativadas");
+      try {
+        const n = new Notification("Tudo certo! 🔔", { body: "Você receberá alertas de novos pedidos." });
+        setTimeout(() => n.close(), 3000);
+      } catch {}
+    } else {
+      toast.error("Permissão negada. Ative nas configurações do navegador.");
+    }
   };
 
   const setStatus = async (orderId: string, status: OrderStatus, reason?: string) => {
@@ -129,8 +197,8 @@ export default function OrderManager() {
   });
 
   return (
-    <div className="min-h-screen pb-12">
-      <header className="sticky top-0 z-30 glass border-b border-border/40">
+    <div className="h-screen flex flex-col overflow-hidden">
+      <header className="shrink-0 z-30 glass border-b border-border/40">
         <div className="mx-auto max-w-[1400px] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 min-w-0">
             <Link to={`/painel/loja/${store.id}`} className="grid h-9 w-9 place-items-center rounded-full bg-card border border-border"><ArrowLeft className="h-4 w-4" /></Link>
@@ -145,7 +213,7 @@ export default function OrderManager() {
             </button>
             {pushOn ? (
               <span className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-success/60 text-success text-sm">
-                <Bell className="h-4 w-4" /> Push ativo
+                <Bell className="h-4 w-4" /> Notificações ativas
               </span>
             ) : (
               <button onClick={enablePush} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
@@ -160,17 +228,22 @@ export default function OrderManager() {
             </Link>
           </div>
         </div>
+        {hasPending && soundOn && !store.auto_accept && (
+          <div className="bg-warning/10 border-t border-warning/30 px-4 py-2 text-center text-xs text-warning font-medium animate-pulse">
+            🔔 Pedido(s) aguardando — aceite ou recuse para parar o som
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 pt-6">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <main className="flex-1 min-h-0 mx-auto w-full max-w-[1400px] px-4 pt-4 pb-4">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 h-full">
           {COLUMNS.map((col, i) => (
-            <div key={col.title} className={`rounded-3xl bg-card/60 border ${col.tone} p-3 min-h-[60vh]`}>
-              <div className="flex items-center justify-between px-2 py-2">
+            <div key={col.title} className={`rounded-3xl bg-card/60 border ${col.tone} p-3 flex flex-col min-h-0`}>
+              <div className="flex items-center justify-between px-2 py-2 shrink-0">
                 <h2 className="font-semibold text-sm">{col.title}</h2>
-                <span className="text-xs text-muted-foreground">{filteredByCol[i].length}</span>
+                <span className="text-xs text-muted-foreground bg-background/50 rounded-full px-2 py-0.5">{filteredByCol[i].length}</span>
               </div>
-              <div className="space-y-2">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2 scroll-smooth">
                 {filteredByCol[i].length === 0 && (
                   <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
                 )}
@@ -188,9 +261,13 @@ export default function OrderManager() {
 
 function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
   const [open, setOpen] = useState(false);
+  const isPending = order.status === "pending";
   return (
     <>
-      <button onClick={() => setOpen(true)} className="w-full text-left rounded-2xl bg-background border border-border p-3 hover:border-primary/50 transition group">
+      <button
+        onClick={() => setOpen(true)}
+        className={`w-full text-left rounded-2xl bg-background border p-3 transition group ${isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot" : "border-border hover:border-primary/50"}`}
+      >
         <div className="flex items-center justify-between">
           <span className="font-mono font-semibold text-primary">#{order.code}</span>
           <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -228,9 +305,20 @@ function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string
   return null;
 }
 
+/** Mapa de status → status anterior para o botão "voltar" */
+const PREV_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
+  accepted:    { to: "pending",    label: "Voltar p/ Novos" },
+  preparing:   { to: "accepted",   label: "Voltar p/ Aceito" },
+  on_the_way:  { to: "preparing",  label: "Voltar p/ Em preparo" },
+  ready:       { to: "preparing",  label: "Voltar p/ Em preparo" },
+  delivered:   { to: "on_the_way", label: "Voltar p/ Saiu" },
+};
+
 function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
   const { user } = useAuth();
   const [items, setItems] = useState<OrderItemRow[]>([]);
+  const [confirm, setConfirm] = useState<null | { kind: "cancel" | "reject" | "back"; payload?: any }>(null);
+
   useEffect(() => {
     (async () => {
       const { data } = await supabase.from("order_items").select("*").eq("order_id", order.id).order("created_at");
@@ -238,15 +326,26 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
     })();
   }, [order.id]);
 
+  const prev = PREV_STATUS[order.status];
+
+  const doAction = () => {
+    if (!confirm) return;
+    if (confirm.kind === "cancel") onStatus(order.id, "canceled", "Cancelado pela loja");
+    if (confirm.kind === "reject") onStatus(order.id, "rejected", "Recusado pela loja");
+    if (confirm.kind === "back" && prev) onStatus(order.id, prev.to);
+    setConfirm(null);
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm grid place-items-center p-4 animate-fade-in" onClick={onClose}>
       <div className="bg-card border border-border rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="sticky top-0 bg-card border-b border-border px-5 py-3 flex items-center justify-between">
-          <div>
+        <div className="sticky top-0 bg-card border-b border-border px-5 py-3 flex items-center justify-between z-10">
+          <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Pedido</p>
-            <h2 className="font-semibold">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
+            <h2 className="font-semibold truncate">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
           </div>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border shrink-0"><X className="h-4 w-4" /></button>
         </div>
         <div className="p-5 space-y-5">
           <section className="grid sm:grid-cols-2 gap-3 text-sm">
@@ -296,19 +395,50 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
           </section>
 
           <section className="flex flex-wrap gap-2 sticky bottom-0 bg-card pt-3 -mx-5 px-5 pb-5 border-t border-border">
+            {prev && !["canceled","rejected"].includes(order.status) && (
+              <button onClick={() => setConfirm({ kind: "back" })} className="h-11 px-4 rounded-full border border-border hover:border-primary inline-flex items-center gap-2">
+                <ArrowLeft className="h-4 w-4" /> {prev.label}
+              </button>
+            )}
             {order.status === "pending" && <>
-              <button onClick={() => { onStatus(order.id, "rejected", "Recusado pela loja"); onClose(); }} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive">Recusar</button>
+              <button onClick={() => setConfirm({ kind: "reject" })} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive">Recusar</button>
               <button onClick={() => { onStatus(order.id, "accepted"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Aceitar pedido</button>
             </>}
             {order.status === "accepted" && <button onClick={() => { onStatus(order.id, "preparing"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em preparo</button>}
             {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Saiu p/ entrega</button>}
             {(order.status === "on_the_way" || order.status === "ready") && <button onClick={() => { onStatus(order.id, "delivered"); onClose(); }} className="h-11 px-5 rounded-full bg-success text-background font-semibold">Marcar entregue</button>}
             {!["delivered","canceled","rejected"].includes(order.status) && (
-              <button onClick={() => { onStatus(order.id, "canceled", "Cancelado pela loja"); onClose(); }} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive ml-auto">Cancelar</button>
+              <button onClick={() => setConfirm({ kind: "cancel" })} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive ml-auto">Cancelar</button>
             )}
           </section>
         </div>
       </div>
+
+      {confirm && (
+        <div className="fixed inset-0 z-[60] bg-background/85 backdrop-blur-sm grid place-items-center p-4 animate-fade-in" onClick={() => setConfirm(null)}>
+          <div className="bg-card border border-border rounded-3xl w-full max-w-sm p-6 text-center" onClick={e => e.stopPropagation()}>
+            <div className="mx-auto h-12 w-12 grid place-items-center rounded-full bg-warning/15 text-warning mb-3">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h3 className="font-semibold text-lg mb-1">
+              {confirm.kind === "cancel" && "Cancelar pedido?"}
+              {confirm.kind === "reject"  && "Recusar pedido?"}
+              {confirm.kind === "back"    && "Voltar etapa?"}
+            </h3>
+            <p className="text-sm text-muted-foreground mb-5">
+              {confirm.kind === "cancel" && `O pedido #${order.code} será cancelado. Essa ação não pode ser desfeita facilmente.`}
+              {confirm.kind === "reject" && `O pedido #${order.code} será recusado e o cliente será avisado.`}
+              {confirm.kind === "back"   && `O status do pedido #${order.code} voltará para "${prev?.label.replace("Voltar p/ ","")}".`}
+            </p>
+            <div className="flex gap-2">
+              <button onClick={() => setConfirm(null)} className="flex-1 h-11 rounded-full border border-border">Não</button>
+              <button onClick={doAction} className={`flex-1 h-11 rounded-full font-semibold ${confirm.kind === "back" ? "bg-gradient-primary text-primary-foreground shadow-glow" : "bg-destructive text-destructive-foreground"}`}>
+                Sim, confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
