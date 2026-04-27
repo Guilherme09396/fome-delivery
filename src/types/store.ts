@@ -33,6 +33,8 @@ export type MenuCategory = {
   store_id: string;
   name: string;
   position: number;
+  is_paused?: boolean;
+  schedule?: ItemSchedule | null;
 };
 
 export type MenuItem = {
@@ -48,7 +50,60 @@ export type MenuItem = {
   position: number;
   promo_price: number | null;
   is_paused: boolean;
+  schedule?: ItemSchedule | null;
 };
+
+/** Agendamento por dia da semana (0 = domingo … 6 = sábado).
+ *  Se enabled = false, o item/categoria está sempre disponível.
+ *  windows lista faixas HH:mm para cada dia ativo. */
+export type ScheduleWindow = { start: string; end: string };
+export type ItemSchedule = {
+  enabled: boolean;
+  days: Record<0 | 1 | 2 | 3 | 4 | 5 | 6, { active: boolean; windows: ScheduleWindow[] }>;
+};
+
+export type ModifierGroup = {
+  id: string;
+  store_id: string;
+  item_id: string;
+  name: string;
+  min_select: number;
+  max_select: number;
+  is_required: boolean;
+  position: number;
+};
+
+export type Modifier = {
+  id: string;
+  group_id: string;
+  store_id: string;
+  name: string;
+  price_delta: number;
+  position: number;
+  is_available: boolean;
+  is_paused: boolean;
+};
+
+export type SelectedModifier = {
+  group_id: string;
+  group_name: string;
+  modifier_id: string;
+  name: string;
+  price_delta: number;
+};
+
+export const emptySchedule = (): ItemSchedule => ({
+  enabled: false,
+  days: {
+    0: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    1: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    2: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    3: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    4: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    5: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+    6: { active: true, windows: [{ start: "08:00", end: "23:00" }] },
+  },
+});
 
 export const formatBRL = (n: number) =>
   Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
