@@ -65,6 +65,42 @@ export type Database = {
           },
         ]
       }
+      delivery_zones: {
+        Row: {
+          created_at: string
+          est_minutes: number
+          fee: number
+          id: string
+          label: string
+          max_km: number
+          position: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          est_minutes?: number
+          fee?: number
+          id?: string
+          label: string
+          max_km: number
+          position?: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          est_minutes?: number
+          fee?: number
+          id?: string
+          label?: string
+          max_km?: number
+          position?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       menu_categories: {
         Row: {
           created_at: string
@@ -389,10 +425,12 @@ export type Database = {
           delivery_fee: number
           delivery_notes: string | null
           discount: number
+          distance_km: number | null
           estimated_minutes: number | null
           id: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status: Database["public"]["Enums"]["payment_status"]
+          rating_done: boolean
           ready_at: string | null
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -416,10 +454,12 @@ export type Database = {
           delivery_fee?: number
           delivery_notes?: string | null
           discount?: number
+          distance_km?: number | null
           estimated_minutes?: number | null
           id?: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          rating_done?: boolean
           ready_at?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -443,10 +483,12 @@ export type Database = {
           delivery_fee?: number
           delivery_notes?: string | null
           discount?: number
+          distance_km?: number | null
           estimated_minutes?: number | null
           id?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          rating_done?: boolean
           ready_at?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           store_id?: string
@@ -502,6 +544,42 @@ export type Database = {
           },
         ]
       }
+      reviews: {
+        Row: {
+          comment: string | null
+          created_at: string
+          customer_name: string
+          customer_user_id: string | null
+          id: string
+          order_id: string
+          rating: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          customer_name: string
+          customer_user_id?: string | null
+          id?: string
+          order_id: string
+          rating: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          customer_name?: string
+          customer_user_id?: string | null
+          id?: string
+          order_id?: string
+          rating?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       store_owners: {
         Row: {
           created_at: string
@@ -539,9 +617,12 @@ export type Database = {
           cuisine: string | null
           default_prep_minutes: number
           delivery_fee: number
+          delivery_mode: string
           delivery_radius_km: number
           description: string | null
           font_family: string
+          geocode_lat: number | null
+          geocode_lng: number | null
           hours: Json
           id: string
           is_active: boolean
@@ -565,9 +646,12 @@ export type Database = {
           cuisine?: string | null
           default_prep_minutes?: number
           delivery_fee?: number
+          delivery_mode?: string
           delivery_radius_km?: number
           description?: string | null
           font_family?: string
+          geocode_lat?: number | null
+          geocode_lng?: number | null
           hours?: Json
           id?: string
           is_active?: boolean
@@ -591,9 +675,12 @@ export type Database = {
           cuisine?: string | null
           default_prep_minutes?: number
           delivery_fee?: number
+          delivery_mode?: string
           delivery_radius_km?: number
           description?: string | null
           font_family?: string
+          geocode_lat?: number | null
+          geocode_lng?: number | null
           hours?: Json
           id?: string
           is_active?: boolean
@@ -632,9 +719,17 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      store_ratings: {
+        Row: {
+          average: number | null
+          store_id: string | null
+          total: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      auto_complete_orders: { Args: never; Returns: number }
       can_read_order: {
         Args: { _order_id: string; _user_id: string }
         Returns: boolean
