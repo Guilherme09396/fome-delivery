@@ -92,6 +92,8 @@ export default function Cart() {
       unit_price: l.price,
       quantity: l.qty,
       line_total: l.price * l.qty,
+      notes: l.notes || null,
+      modifiers: l.modifiers ?? [],
     }));
 
     const { data, error } = await supabase.rpc("create_order_with_items", {
@@ -139,16 +141,22 @@ export default function Cart() {
       <div className="mx-auto max-w-2xl px-4 py-6 space-y-6 animate-fade-up">
         <section className="space-y-3">
           {lines.map(l => (
-            <div key={l.id} className="flex gap-3 rounded-2xl bg-card border border-border p-3">
+            <div key={l.lineKey} className="flex gap-3 rounded-2xl bg-card border border-border p-3">
               <div className="h-20 w-20 rounded-xl overflow-hidden bg-secondary">
                 {l.image_url ? <img src={l.image_url} alt={l.name} className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-2xl opacity-30">🍴</div>}
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold truncate">{l.name}</h3>
+                {l.modifiers && l.modifiers.length > 0 && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
+                    {l.modifiers.map(m => m.name + (m.price_delta > 0 ? ` (+${formatBRL(m.price_delta)})` : "")).join(" • ")}
+                  </p>
+                )}
+                {l.notes && <p className="text-[11px] italic text-muted-foreground mt-0.5">"{l.notes}"</p>}
                 <p className="text-sm text-primary font-semibold mt-1">{formatBRL(l.price * l.qty)}</p>
                 <div className="mt-3 flex items-center justify-between">
-                  <QuantityStepper value={l.qty} onChange={n => setQty(l.id, n)} />
-                  <button onClick={() => remove(l.id)} className="text-muted-foreground hover:text-destructive transition-colors p-2" aria-label="Remover"><Trash2 className="h-4 w-4" /></button>
+                  <QuantityStepper value={l.qty} onChange={n => setQty(l.lineKey, n)} />
+                  <button onClick={() => remove(l.lineKey)} className="text-muted-foreground hover:text-destructive transition-colors p-2" aria-label="Remover"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
             </div>
