@@ -204,3 +204,21 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 
 export const effectivePrice = (it: { price: number; promo_price: number | null }) =>
   it.promo_price && it.promo_price > 0 ? Number(it.promo_price) : Number(it.price);
+
+export type Review = {
+  id: string;
+  order_id: string;
+  store_id: string;
+  customer_user_id: string | null;
+  customer_name: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StoreRating = {
+  store_id: string;
+  total: number;
+  average: number;
+};
