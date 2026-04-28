@@ -286,7 +286,7 @@ export default function OrderManager() {
   );
 }
 
-function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+function OrderCard({ order, onStatus, onPrint }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void }) {
   const [open, setOpen] = useState(false);
   const isPending = order.status === "pending";
   return (
@@ -297,7 +297,17 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
       >
         <div className="flex items-center justify-between">
           <span className="font-mono font-semibold text-primary">#{order.code}</span>
-          <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+            <span
+              role="button" tabIndex={0}
+              onClick={(e) => { e.stopPropagation(); onPrint(); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); onPrint(); } }}
+              title="Imprimir comanda"
+              className="grid h-7 w-7 place-items-center rounded-md bg-card border border-border text-muted-foreground hover:text-primary hover:border-primary cursor-pointer">
+              <Printer className="h-3.5 w-3.5" />
+            </span>
+          </span>
         </div>
         <p className="font-medium mt-1 truncate">{order.customer_name}</p>
         <p className="text-xs text-muted-foreground truncate">{order.delivery_address}</p>
@@ -307,7 +317,7 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
         </div>
         <QuickActions order={order} onStatus={onStatus} />
       </button>
-      {open && <OrderDetailModal order={order} onClose={() => setOpen(false)} onStatus={onStatus} />}
+      {open && <OrderDetailModal order={order} onClose={() => setOpen(false)} onStatus={onStatus} onPrint={onPrint} />}
     </>
   );
 }
