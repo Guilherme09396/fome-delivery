@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL, type OrderStatus } from "@/types/store";
 import OrderChat from "@/components/delivery/OrderChat";
+import OrderRatingForm from "@/components/delivery/OrderRatingForm";
 
 const FLOW: { status: OrderStatus; label: string; desc: string; Icon: any }[] = [
   { status: "pending",   label: "Aguardando aceite", desc: "A loja recebeu seu pedido", Icon: Clock },
@@ -110,6 +111,10 @@ export default function OrderTracking() {
           <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Mensagens</h3>
           <OrderChat orderId={order.id} storeId={order.store_id} sender="customer" senderUserId={user?.id ?? null} />
         </div>
+
+        {order.status === "delivered" && !order.rating_done && (
+          <OrderRatingForm order={order} />
+        )}
 
         {/* Resumo */}
         <div className="rounded-3xl bg-card border border-border p-6">
