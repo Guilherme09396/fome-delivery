@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
-  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle,
+  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,7 @@ import OrderChat from "@/components/delivery/OrderChat";
 import type { Order, OrderItemRow, OrderStatus, Store } from "@/types/store";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
 import { toast } from "sonner";
+import { printOrder } from "@/lib/printReceipt";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
@@ -116,12 +117,14 @@ export default function OrderManager() {
     orders.forEach(o => seenIdsRef.current.add(o.id));
     if (initial) return;
 
-    const newPendings = newOnes.filter(o => o.status === "pending");
-    if (!newPendings.length) return;
+    // Considera "pedido novo de cliente" tanto pending (fluxo normal) quanto
+    // accepted recém-criado (auto-aceite no banco via create_order_with_items).
+    const newCustomerOrders = newOnes.filter(o => o.status === "pending" || o.status === "accepted");
+    if (!newCustomerOrders.length) return;
 
     // Push notification
     if (pushOn && "Notification" in window && Notification.permission === "granted") {
-      newPendings.forEach(o => {
+      newCustomerOrders.forEach(o => {
         try {
           const n = new Notification(`🛎️ Novo pedido #${o.code}`, {
             body: `${o.customer_name} • ${formatBRL(o.total)}`,
@@ -133,14 +136,21 @@ export default function OrderManager() {
       });
     }
 
-    // Auto-aceitar: beep curto (~7s) e aceita
     if (store?.auto_accept) {
+      // Auto-aceite: SEMPRE toca 7s pra avisar a equipe, mesmo já aceito.
       if (soundOn) beeper.playFor(7000);
-      newPendings.forEach(async o => {
-        await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+      // Garante status = accepted (caso ainda esteja pending por qq motivo)
+      newCustomerOrders.forEach(async o => {
+        if (o.status === "pending") {
+          await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+        }
+        // Auto-print
+        if (store.auto_print) {
+          tryPrint(o);
+        }
       });
     }
-    // Sem auto-aceitar: o loop é controlado pelo efeito abaixo via hasPending
+    // Sem auto-aceitar: o loop sonoro é controlado pelo efeito abaixo via hasPending
   }, [orders.length]); // eslint-disable-line
 
   // Loop sonoro enquanto houver pending (e som ligado e sem auto-aceite)
@@ -174,6 +184,23 @@ export default function OrderManager() {
     if (reason) patch.cancel_reason = reason;
     const { error } = await supabase.from("orders").update(patch).eq("id", orderId);
     if (error) toast.error(error.message);
+    // Auto-print quando a loja aceita manualmente
+    if (!error && status === "accepted" && store?.auto_print) {
+      const o = orders.find(x => x.id === orderId);
+      if (o) tryPrint(o);
+    }
+  };
+
+  /** Carrega itens e dispara impressão. Tolerante a falhas. */
+  const tryPrint = async (o: Order) => {
+    if (!store) return;
+    try {
+      const { data: its } = await supabase.from("order_items").select("*").eq("order_id", o.id).order("created_at");
+      await printOrder(store, o, (its ?? []) as unknown as OrderItemRow[]);
+    } catch (e: any) {
+      console.error("[print]", e);
+      toast.error(`Falha ao imprimir #${o.code}: ${e?.message ?? "verifique a impressora"}`);
+    }
   };
 
   const toggleAutoAccept = async () => {
@@ -248,7 +275,7 @@ export default function OrderManager() {
                   <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
-                  <OrderCard key={o.id} order={o} onStatus={setStatus} />
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} />
                 ))}
               </div>
             </div>
