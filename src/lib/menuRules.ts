@@ -40,6 +40,14 @@ export function itemAvailability(item: MenuItem, category?: MenuCategory | null,
   return { available: true };
 }
 
+/** Para o cardápio do CLIENTE: deve ficar invisível? */
+export function isHiddenForCustomer(item: MenuItem, category?: MenuCategory | null, now = new Date()) {
+  const av = itemAvailability(item, category, now);
+  if (av.available) return false;
+  // Pausado e fora-de-horário somem; "indisponível" também.
+  return true;
+}
+
 export const DAYS_PT: { v: 0 | 1 | 2 | 3 | 4 | 5 | 6; label: string }[] = [
   { v: 0, label: "Dom" },
   { v: 1, label: "Seg" },

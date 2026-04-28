@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
-  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle,
+  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,7 @@ import OrderChat from "@/components/delivery/OrderChat";
 import type { Order, OrderItemRow, OrderStatus, Store } from "@/types/store";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
 import { toast } from "sonner";
+import { printOrder } from "@/lib/printReceipt";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
@@ -116,12 +117,14 @@ export default function OrderManager() {
     orders.forEach(o => seenIdsRef.current.add(o.id));
     if (initial) return;
 
-    const newPendings = newOnes.filter(o => o.status === "pending");
-    if (!newPendings.length) return;
+    // Considera "pedido novo de cliente" tanto pending (fluxo normal) quanto
+    // accepted recém-criado (auto-aceite no banco via create_order_with_items).
+    const newCustomerOrders = newOnes.filter(o => o.status === "pending" || o.status === "accepted");
+    if (!newCustomerOrders.length) return;
 
     // Push notification
     if (pushOn && "Notification" in window && Notification.permission === "granted") {
-      newPendings.forEach(o => {
+      newCustomerOrders.forEach(o => {
         try {
           const n = new Notification(`🛎️ Novo pedido #${o.code}`, {
             body: `${o.customer_name} • ${formatBRL(o.total)}`,
@@ -133,14 +136,21 @@ export default function OrderManager() {
       });
     }
 
-    // Auto-aceitar: beep curto (~7s) e aceita
     if (store?.auto_accept) {
+      // Auto-aceite: SEMPRE toca 7s pra avisar a equipe, mesmo já aceito.
       if (soundOn) beeper.playFor(7000);
-      newPendings.forEach(async o => {
-        await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+      // Garante status = accepted (caso ainda esteja pending por qq motivo)
+      newCustomerOrders.forEach(async o => {
+        if (o.status === "pending") {
+          await supabase.from("orders").update({ status: "accepted" }).eq("id", o.id);
+        }
+        // Auto-print
+        if (store.auto_print) {
+          tryPrint(o);
+        }
       });
     }
-    // Sem auto-aceitar: o loop é controlado pelo efeito abaixo via hasPending
+    // Sem auto-aceitar: o loop sonoro é controlado pelo efeito abaixo via hasPending
   }, [orders.length]); // eslint-disable-line
 
   // Loop sonoro enquanto houver pending (e som ligado e sem auto-aceite)
@@ -174,6 +184,23 @@ export default function OrderManager() {
     if (reason) patch.cancel_reason = reason;
     const { error } = await supabase.from("orders").update(patch).eq("id", orderId);
     if (error) toast.error(error.message);
+    // Auto-print quando a loja aceita manualmente
+    if (!error && status === "accepted" && store?.auto_print) {
+      const o = orders.find(x => x.id === orderId);
+      if (o) tryPrint(o);
+    }
+  };
+
+  /** Carrega itens e dispara impressão. Tolerante a falhas. */
+  const tryPrint = async (o: Order) => {
+    if (!store) return;
+    try {
+      const { data: its } = await supabase.from("order_items").select("*").eq("order_id", o.id).order("created_at");
+      await printOrder(store, o, (its ?? []) as unknown as OrderItemRow[]);
+    } catch (e: any) {
+      console.error("[print]", e);
+      toast.error(`Falha ao imprimir #${o.code}: ${e?.message ?? "verifique a impressora"}`);
+    }
   };
 
   const toggleAutoAccept = async () => {
@@ -248,7 +275,7 @@ export default function OrderManager() {
                   <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
-                  <OrderCard key={o.id} order={o} onStatus={setStatus} />
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} />
                 ))}
               </div>
             </div>
@@ -259,7 +286,7 @@ export default function OrderManager() {
   );
 }
 
-function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+function OrderCard({ order, onStatus, onPrint }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void }) {
   const [open, setOpen] = useState(false);
   const isPending = order.status === "pending";
   return (
@@ -270,7 +297,17 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
       >
         <div className="flex items-center justify-between">
           <span className="font-mono font-semibold text-primary">#{order.code}</span>
-          <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+            <span
+              role="button" tabIndex={0}
+              onClick={(e) => { e.stopPropagation(); onPrint(); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); onPrint(); } }}
+              title="Imprimir comanda"
+              className="grid h-7 w-7 place-items-center rounded-md bg-card border border-border text-muted-foreground hover:text-primary hover:border-primary cursor-pointer">
+              <Printer className="h-3.5 w-3.5" />
+            </span>
+          </span>
         </div>
         <p className="font-medium mt-1 truncate">{order.customer_name}</p>
         <p className="text-xs text-muted-foreground truncate">{order.delivery_address}</p>
@@ -280,7 +317,7 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
         </div>
         <QuickActions order={order} onStatus={onStatus} />
       </button>
-      {open && <OrderDetailModal order={order} onClose={() => setOpen(false)} onStatus={onStatus} />}
+      {open && <OrderDetailModal order={order} onClose={() => setOpen(false)} onStatus={onStatus} onPrint={onPrint} />}
     </>
   );
 }
@@ -314,7 +351,7 @@ const PREV_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string 
   delivered:   { to: "on_the_way", label: "Voltar p/ Saiu" },
 };
 
-function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void }) {
   const { user } = useAuth();
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [confirm, setConfirm] = useState<null | { kind: "cancel" | "reject" | "back"; payload?: any }>(null);
@@ -345,7 +382,12 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
             <p className="text-xs text-muted-foreground">Pedido</p>
             <h2 className="font-semibold truncate">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
           </div>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border shrink-0"><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={onPrint} title="Imprimir comanda" className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-background border border-border hover:border-primary hover:text-primary text-sm">
+              <Printer className="h-4 w-4" /> Imprimir
+            </button>
+            <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border"><X className="h-4 w-4" /></button>
+          </div>
         </div>
         <div className="p-5 space-y-5">
           <section className="grid sm:grid-cols-2 gap-3 text-sm">
@@ -372,9 +414,23 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
             <p className="font-semibold mb-2 text-sm">Itens</p>
             <ul className="space-y-2 text-sm">
               {items.map(it => (
-                <li key={it.id} className="flex items-center justify-between rounded-xl bg-background border border-border px-3 py-2">
-                  <span><span className="text-primary font-semibold mr-2">{it.quantity}×</span>{it.name}</span>
-                  <span>{formatBRL(it.line_total)}</span>
+                <li key={it.id} className="rounded-xl bg-background border border-border px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span><span className="text-primary font-semibold mr-2">{it.quantity}×</span>{it.name}</span>
+                    <span>{formatBRL(it.line_total)}</span>
+                  </div>
+                  {Array.isArray(it.modifiers) && it.modifiers.length > 0 && (
+                    <ul className="mt-1.5 ml-6 text-xs text-muted-foreground space-y-0.5 list-disc">
+                      {it.modifiers.map((m: any, idx: number) => (
+                        <li key={idx}>+ {m.name}{Number(m.price_delta) > 0 ? ` (${formatBRL(Number(m.price_delta))})` : ""}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {it.notes && (
+                    <p className="mt-2 text-xs px-2 py-1.5 rounded-md bg-warning/10 border border-warning/30 text-warning">
+                      <strong>Obs:</strong> {it.notes}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

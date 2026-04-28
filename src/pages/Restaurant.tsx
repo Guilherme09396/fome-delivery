@@ -6,7 +6,7 @@ import { useCart } from "@/context/CartContext";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import CartBar from "@/components/delivery/CartBar";
 import { formatBRL, effectivePrice, type MenuItem } from "@/types/store";
-import { itemAvailability } from "@/lib/menuRules";
+import { isHiddenForCustomer } from "@/lib/menuRules";
 import ItemModifiersDialog from "@/components/delivery/ItemModifiersDialog";
 import { toast } from "sonner";
 
@@ -23,15 +23,15 @@ export default function RestaurantPage() {
     return () => { resetTheme(); };
   }, [store]);
 
-  // Mostra todos os itens disponíveis (não apenas filtra por flag) — o status real
-  // (pausado / fora do horário) vira badge no card pra cliente saber.
+  // Esconde itens pausados / fora de horário / indisponíveis. Categorias sem
+  // itens visíveis também somem (do menu e da navegação sticky).
   const grouped = useMemo(
-    () => categories.map(c => ({
-      ...c,
-      items: items
-        .filter(i => i.category_id === c.id && i.is_available)
-        .map(i => ({ item: i, av: itemAvailability(i, c) })),
-    })),
+    () => categories
+      .map(c => ({
+        ...c,
+        items: items.filter(i => i.category_id === c.id && !isHiddenForCustomer(i, c)),
+      }))
+      .filter(c => c.items.length > 0),
     [categories, items],
   );
 
@@ -100,20 +100,16 @@ export default function RestaurantPage() {
             Cardápio em breve.
           </div>
         )}
-        {grouped.map(cat => cat.items.length > 0 && (
+        {grouped.map(cat => (
           <section key={cat.id} ref={(el) => { sectionRefs.current[cat.id] = el; }}>
-            <h2 className="text-xl font-semibold tracking-tight mb-4 flex items-center gap-2">
-              {cat.name}
-              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/20 text-warning">Pausada</span>}
-            </h2>
+            <h2 className="text-xl font-semibold tracking-tight mb-4">{cat.name}</h2>
             <div className="space-y-3">
-              {cat.items.map(({ item, av }, i) => (
-                <div key={item.id} className={`group flex gap-4 rounded-2xl bg-card border p-3 transition-all animate-fade-up ${av.available ? "border-border hover:border-primary/40" : "border-border opacity-60"}`} style={{ animationDelay: `${i * 40}ms` }}>
+              {cat.items.map((item, i) => (
+                <div key={item.id} className="group flex gap-4 rounded-2xl bg-card border border-border hover:border-primary/40 p-3 transition-all animate-fade-up" style={{ animationDelay: `${i * 40}ms` }}>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       {item.is_popular && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary uppercase tracking-wider"><Flame className="h-3 w-3" />Popular</span>}
                       {item.promo_price && Number(item.promo_price) > 0 && <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-warning/20 text-warning">Promo</span>}
-                      {!av.available && <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{av.label}</span>}
                     </div>
                     <h3 className="font-semibold mt-0.5">{item.name}</h3>
                     {item.description && <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>}
@@ -128,7 +124,7 @@ export default function RestaurantPage() {
                     <div className="h-24 w-24 rounded-xl overflow-hidden bg-secondary">
                       {item.image_url ? <img src={item.image_url} alt={item.name} loading="lazy" className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-2xl opacity-30">🍴</div>}
                     </div>
-                    <button disabled={store.is_paused || !av.available}
+                    <button disabled={store.is_paused}
                       onClick={() => onAddClick(item)}
                       className="absolute -bottom-2 -right-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow transition-transform hover:scale-110 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
                       aria-label="Adicionar"><Plus className="h-5 w-5" /></button>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
@@ -266,6 +266,10 @@ function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Stor
         <p className="text-xs text-muted-foreground">Aparece para o cliente como tempo estimado.</p>
       </Card>
 
+      <Card title="Impressão de comandas (Elgin)" desc="Imprima o pedido em impressora térmica 80mm.">
+        <PrinterSettings store={store} update={update} />
+      </Card>
+
       <Card title="Horário de funcionamento">
         <div className="space-y-2">
           {DAYS.map(d => {
@@ -387,42 +391,96 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
       {cats.map(c => {
         const its = items.filter(i => i.category_id === c.id);
         return (
-          <Card
+          <CategoryAccordion
             key={c.id}
-            title={c.is_paused ? `${c.name} ⏸` : c.name}
-            action={
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => togglePauseCat(c.id, !c.is_paused)}
-                  title={c.is_paused ? "Despausar categoria" : "Pausar categoria"}
-                  className={`p-2 rounded-md ${c.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
-                  {c.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                </button>
-                <button onClick={() => delCat(c.id)} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
-              </div>
-            }
-          >
-            <CategorySchedule cat={c} onSave={(s) => saveCatSchedule(c.id, s)} />
-
-            <div className="space-y-3">
-              {its.map(i => (
-                <ItemEditorRow
-                  key={i.id}
-                  storeId={storeId}
-                  item={i}
-                  onChange={(patch) => updItem(i.id, patch)}
-                  onSave={() => saveItem(i.id)}
-                  onDelete={() => delItem(i.id)}
-                  onTogglePause={() => togglePauseItem(i.id, !i.is_paused)}
-                  onUploadImg={(f) => uploadItemImg(i.id, f)}
-                />
-              ))}
-              <button onClick={() => addItem(c.id)} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
-            </div>
-          </Card>
+            cat={c}
+            items={its}
+            storeId={storeId}
+            onTogglePause={() => togglePauseCat(c.id, !c.is_paused)}
+            onDelete={() => delCat(c.id)}
+            onSaveSchedule={(s) => saveCatSchedule(c.id, s)}
+            onItemChange={(id, patch) => updItem(id, patch)}
+            onSaveItem={(id) => saveItem(id)}
+            onDeleteItem={(id) => delItem(id)}
+            onTogglePauseItem={(id, paused) => togglePauseItem(id, paused)}
+            onUploadItemImg={(id, f) => uploadItemImg(id, f)}
+            onAddItem={() => addItem(c.id)}
+          />
         );
       })}
     </div>
+  );
+}
+
+/* ---------- Categoria colapsável ---------- */
+function CategoryAccordion({
+  cat, items, storeId,
+  onTogglePause, onDelete, onSaveSchedule,
+  onItemChange, onSaveItem, onDeleteItem, onTogglePauseItem, onUploadItemImg, onAddItem,
+}: {
+  cat: MenuCategory;
+  items: MenuItem[];
+  storeId: string;
+  onTogglePause: () => void;
+  onDelete: () => void;
+  onSaveSchedule: (s: ItemSchedule) => void;
+  onItemChange: (id: string, patch: Partial<MenuItem>) => void;
+  onSaveItem: (id: string) => void;
+  onDeleteItem: (id: string) => void;
+  onTogglePauseItem: (id: string, paused: boolean) => void;
+  onUploadItemImg: (id: string, f: File) => void;
+  onAddItem: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="rounded-3xl bg-gradient-card border border-border overflow-hidden">
+      <header className="flex items-center gap-2 p-4">
+        <button
+          type="button"
+          onClick={() => setOpen(o => !o)}
+          className="flex-1 flex items-center gap-3 text-left min-w-0">
+          <span className={`grid h-8 w-8 place-items-center rounded-full bg-card border border-border transition-transform ${open ? "rotate-180" : ""}`}>
+            <ChevronDown className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-semibold tracking-tight truncate flex items-center gap-2">
+              {cat.name}
+              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/15 text-warning">Pausada</span>}
+              {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
+            </h2>
+            <p className="text-xs text-muted-foreground">{items.length} item(ns)</p>
+          </div>
+        </button>
+        <button
+          onClick={onTogglePause}
+          title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
+          className={`p-2 rounded-md ${cat.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
+          {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        </button>
+        <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+      </header>
+
+      {open && (
+        <div className="px-4 pb-4 space-y-3 border-t border-border/40 pt-4">
+          <CategorySchedule cat={cat} onSave={onSaveSchedule} />
+          <div className="space-y-2">
+            {items.map(i => (
+              <ItemRow
+                key={i.id}
+                storeId={storeId}
+                item={i}
+                onChange={(patch) => onItemChange(i.id, patch)}
+                onSave={() => onSaveItem(i.id)}
+                onDelete={() => onDeleteItem(i.id)}
+                onTogglePause={() => onTogglePauseItem(i.id, !i.is_paused)}
+                onUploadImg={(f) => onUploadItemImg(i.id, f)}
+              />
+            ))}
+            <button onClick={onAddItem} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -455,8 +513,8 @@ function CategorySchedule({ cat, onSave }: { cat: MenuCategory; onSave: (s: Item
   );
 }
 
-/* ---------- Item editor ---------- */
-function ItemEditorRow({
+/* ---------- Item: linha read-only + modo de edição ---------- */
+function ItemRow({
   storeId, item, onChange, onSave, onDelete, onTogglePause, onUploadImg,
 }: {
   storeId: string;
@@ -467,44 +525,93 @@ function ItemEditorRow({
   onTogglePause: () => void;
   onUploadImg: (f: File) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<MenuItem>(item);
   const [tab, setTab] = useState<null | "complementos" | "agendamento">(null);
+
+  const startEdit = () => { setDraft(item); setEditing(true); };
+  const cancel = () => { setEditing(false); setTab(null); /* descarta draft */ };
+  const save = () => {
+    // aplica draft -> estado pai e salva
+    const patch: Partial<MenuItem> = {
+      name: draft.name,
+      price: Number(draft.price),
+      promo_price: draft.promo_price === null || draft.promo_price === undefined || (draft.promo_price as any) === "" ? null : Number(draft.promo_price),
+      description: draft.description,
+      is_popular: draft.is_popular,
+      is_available: draft.is_available,
+      schedule: draft.schedule ?? null,
+    };
+    onChange(patch);
+    // Pequeno setTimeout para garantir que o setItems do pai propagou antes do save (que lê do array atual)
+    setTimeout(() => { onSave(); setEditing(false); setTab(null); }, 0);
+  };
+
+  if (!editing) {
+    return (
+      <div className={`flex items-center gap-3 rounded-xl bg-card border p-3 ${item.is_paused ? "border-warning/40" : "border-border"}`}>
+        <div className="h-12 w-12 rounded-lg bg-secondary overflow-hidden shrink-0 grid place-items-center">
+          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="text-xl opacity-30">🍴</span>}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-medium truncate">{item.name || <span className="text-muted-foreground italic">Sem nome</span>}</p>
+            {item.is_popular && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Popular</span>}
+            {item.is_paused && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning">⏸ Pausado</span>}
+            {!item.is_available && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Indisponível</span>}
+            {item.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
+            <span className="font-semibold text-foreground">{formatBRL(Number(item.price) || 0)}</span>
+            {item.promo_price && Number(item.promo_price) > 0 && <span className="text-warning">Promo {formatBRL(Number(item.promo_price))}</span>}
+          </p>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={onTogglePause}
+            title={item.is_paused ? "Despausar" : "Pausar"}
+            className={`h-9 w-9 grid place-items-center rounded-lg border ${item.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            {item.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={startEdit}
+            className="h-9 px-3 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium inline-flex items-center gap-1.5">
+            <Pencil className="h-3.5 w-3.5" /> Editar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- Modo de edição ----
+  const upd = (p: Partial<MenuItem>) => setDraft(d => ({ ...d, ...p }));
   return (
-    <div className={`rounded-2xl bg-card border p-3 ${item.is_paused ? "border-warning/40" : "border-border"}`}>
+    <div className="rounded-2xl bg-card border-2 border-primary/40 p-4 shadow-soft">
+      <div className="flex items-center justify-between mb-3">
+        <p className="text-xs uppercase tracking-wider text-primary font-semibold">Editando item</p>
+        <button onClick={cancel} className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
+      </div>
       <div className="flex gap-3">
         <label className="h-20 w-20 rounded-xl bg-secondary overflow-hidden grid place-items-center cursor-pointer relative shrink-0">
-          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
+          {draft.image_url ? <img src={draft.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
           <input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && onUploadImg(e.target.files[0])} />
         </label>
         <div className="flex-1 grid sm:grid-cols-2 gap-2">
-          <input value={item.name} onChange={e => onChange({ name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
-          <input type="number" step="0.5" value={item.price} onChange={e => onChange({ price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
+          <input value={draft.name} onChange={e => upd({ name: e.target.value })} placeholder="Nome" className="h-10 rounded-lg bg-background border border-border px-3" />
+          <input type="number" step="0.5" value={draft.price} onChange={e => upd({ price: Number(e.target.value) })} placeholder="Preço" className="h-10 rounded-lg bg-background border border-border px-3" />
           <div className="sm:col-span-2 flex items-center gap-2">
             <Tag className="h-4 w-4 text-warning" />
-            <input type="number" step="0.5" value={item.promo_price ?? ""} onChange={e => onChange({ promo_price: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Preço promocional (opcional)" className="flex-1 h-10 rounded-lg bg-background border border-border px-3" />
-            {item.promo_price && Number(item.promo_price) > 0 && (
-              <span className="text-[10px] uppercase font-bold px-2 py-1 rounded bg-warning/20 text-warning">PROMO</span>
-            )}
+            <input type="number" step="0.5" value={draft.promo_price ?? ""} onChange={e => upd({ promo_price: e.target.value === "" ? null : Number(e.target.value) })} placeholder="Preço promocional (opcional)" className="flex-1 h-10 rounded-lg bg-background border border-border px-3" />
           </div>
-          <textarea value={item.description ?? ""} onChange={e => onChange({ description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
+          <textarea value={draft.description ?? ""} onChange={e => upd({ description: e.target.value })} placeholder="Descrição" rows={2} className="sm:col-span-2 rounded-lg bg-background border border-border px-3 py-2 text-sm" />
           <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
-            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={item.is_popular} onChange={e => onChange({ is_popular: e.target.checked })} />Popular</label>
-            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={item.is_available} onChange={e => onChange({ is_available: e.target.checked })} />Disponível</label>
-            <button
-              type="button"
-              onClick={onTogglePause}
-              className={`text-xs inline-flex items-center gap-1.5 px-2 h-7 rounded-md border ${item.is_paused ? "border-warning text-warning bg-warning/10" : "border-border text-muted-foreground"}`}>
-              {item.is_paused ? <><Play className="h-3 w-3" />Despausar</> : <><Pause className="h-3 w-3" />Pausar</>}
-            </button>
-            <div className="ml-auto flex gap-2">
-              <button onClick={onSave} className="h-9 px-4 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium">Salvar item</button>
-              <button onClick={onDelete} className="h-9 w-9 grid place-items-center rounded-lg bg-card border border-border text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-            </div>
+            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={draft.is_popular} onChange={e => upd({ is_popular: e.target.checked })} />Popular</label>
+            <label className="text-xs inline-flex items-center gap-1.5"><input type="checkbox" checked={draft.is_available} onChange={e => upd({ is_available: e.target.checked })} />Disponível</label>
           </div>
         </div>
       </div>
 
-      {/* Tabs avançadas */}
-      <div className="mt-3 flex gap-2 border-t border-border pt-3">
+      <div className="mt-3 flex gap-2 border-t border-border pt-3 flex-wrap">
         <button
           type="button"
           onClick={() => setTab(tab === "complementos" ? null : "complementos")}
@@ -516,7 +623,7 @@ function ItemEditorRow({
           onClick={() => setTab(tab === "agendamento" ? null : "agendamento")}
           className={`text-xs h-8 px-3 rounded-md inline-flex items-center gap-1.5 ${tab === "agendamento" ? "bg-primary/15 text-primary" : "bg-background border border-border text-muted-foreground hover:text-primary"}`}>
           <Calendar className="h-3.5 w-3.5" />Agendamento
-          {item.schedule?.enabled && <span className="text-[9px] uppercase font-bold px-1.5 rounded bg-primary text-primary-foreground">ON</span>}
+          {draft.schedule?.enabled && <span className="text-[9px] uppercase font-bold px-1.5 rounded bg-primary text-primary-foreground">ON</span>}
         </button>
       </div>
 
@@ -526,11 +633,86 @@ function ItemEditorRow({
         </div>
       )}
       {tab === "agendamento" && (
-        <div className="mt-3 space-y-2">
-          <ScheduleEditor value={item.schedule ?? null} onChange={(s) => onChange({ schedule: s })} />
-          <p className="text-[11px] text-muted-foreground">Lembre de clicar em "Salvar item" para persistir o agendamento.</p>
+        <div className="mt-3">
+          <ScheduleEditor value={draft.schedule ?? null} onChange={(s) => upd({ schedule: s })} />
         </div>
       )}
+
+      <div className="mt-4 flex gap-2 border-t border-border pt-3">
+        <button onClick={onDelete} className="h-10 w-10 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:border-destructive"><Trash2 className="h-4 w-4" /></button>
+        <div className="ml-auto flex gap-2">
+          <button onClick={cancel} className="h-10 px-4 rounded-lg border border-border text-sm">Cancelar</button>
+          <button onClick={save} className="h-10 px-5 rounded-lg bg-gradient-primary text-primary-foreground font-semibold text-sm shadow-glow inline-flex items-center gap-1.5"><Save className="h-4 w-4" />Salvar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Configurações de impressão ---------- */
+function PrinterSettings({ store, update }: { store: Store; update: (p: Partial<Store>) => void }) {
+  const [printers, setPrinters] = useState<string[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const mode = store.printer_mode ?? "browser";
+
+  const detect = async () => {
+    setScanning(true);
+    try {
+      const { listQZPrinters } = await import("@/lib/printReceipt");
+      const list = await listQZPrinters();
+      setPrinters(list);
+      toast.success(`${list.length} impressora(s) encontrada(s)`);
+    } catch (e: any) {
+      toast.error("QZ Tray não respondeu. Instale e abra o QZ Tray no PC: https://qz.io/download/");
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid sm:grid-cols-2 gap-3">
+        <button onClick={() => update({ printer_mode: "browser" })} className={`p-3 rounded-2xl border text-left ${mode === "browser" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}>
+          <div className="flex items-center gap-2 font-medium"><Printer className="h-4 w-4" />Pelo navegador</div>
+          <p className="text-xs text-muted-foreground mt-1">Abre o diálogo de impressão da Elgin (USB ou rede) configurada no Windows. Dica: deixe a Elgin como padrão e use o Chrome com <code>--kiosk-printing</code> para pular o diálogo.</p>
+        </button>
+        <button onClick={() => update({ printer_mode: "qz" })} className={`p-3 rounded-2xl border text-left ${mode === "qz" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}>
+          <div className="flex items-center gap-2 font-medium"><Zap className="h-4 w-4" />Agente QZ Tray</div>
+          <p className="text-xs text-muted-foreground mt-1">Impressão 100% silenciosa. Suporta Elgin i8 USB e impressoras de rede. Requer instalar o <a className="text-primary underline" href="https://qz.io/download/" target="_blank" rel="noreferrer">QZ Tray</a> no PC da loja (gratuito).</p>
+        </button>
+      </div>
+
+      {mode === "qz" && (
+        <div className="rounded-2xl bg-background border border-border p-3 space-y-2">
+          <Field label="Nome da impressora (como aparece no Windows)">
+            <div className="flex gap-2">
+              <input
+                value={store.printer_name ?? ""}
+                onChange={e => update({ printer_name: e.target.value })}
+                placeholder="Ex: ELGIN i8"
+                className="flex-1 h-11 rounded-xl bg-card border border-border px-4" />
+              <button onClick={detect} disabled={scanning} className="h-11 px-4 rounded-xl bg-card border border-border text-sm hover:border-primary disabled:opacity-50">
+                {scanning ? "Procurando..." : "Detectar"}
+              </button>
+            </div>
+          </Field>
+          {printers && (
+            <div className="flex flex-wrap gap-2">
+              {printers.length === 0 && <span className="text-xs text-muted-foreground">Nenhuma impressora encontrada.</span>}
+              {printers.map(p => (
+                <button key={p} onClick={() => update({ printer_name: p })} className={`h-8 px-3 rounded-full text-xs border ${store.printer_name === p ? "border-primary bg-primary/10 text-primary" : "border-border"}`}>
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <input type="checkbox" checked={!!store.auto_print} onChange={e => update({ auto_print: e.target.checked })} />
+        Imprimir automaticamente quando aceitar o pedido
+      </label>
     </div>
   );
 }

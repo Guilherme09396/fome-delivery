@@ -612,6 +612,7 @@ export type Database = {
           accepted_payment_methods: string[]
           address: string | null
           auto_accept: boolean
+          auto_print: boolean
           banner_url: string | null
           created_at: string
           cuisine: string | null
@@ -632,6 +633,8 @@ export type Database = {
           min_order: number
           name: string
           phone: string | null
+          printer_mode: string
+          printer_name: string | null
           slug: string
           theme_mode: string
           updated_at: string
@@ -641,6 +644,7 @@ export type Database = {
           accepted_payment_methods?: string[]
           address?: string | null
           auto_accept?: boolean
+          auto_print?: boolean
           banner_url?: string | null
           created_at?: string
           cuisine?: string | null
@@ -661,6 +665,8 @@ export type Database = {
           min_order?: number
           name: string
           phone?: string | null
+          printer_mode?: string
+          printer_name?: string | null
           slug: string
           theme_mode?: string
           updated_at?: string
@@ -670,6 +676,7 @@ export type Database = {
           accepted_payment_methods?: string[]
           address?: string | null
           auto_accept?: boolean
+          auto_print?: boolean
           banner_url?: string | null
           created_at?: string
           cuisine?: string | null
@@ -690,6 +697,8 @@ export type Database = {
           min_order?: number
           name?: string
           phone?: string | null
+          printer_mode?: string
+          printer_name?: string | null
           slug?: string
           theme_mode?: string
           updated_at?: string

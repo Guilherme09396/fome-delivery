@@ -26,6 +26,12 @@ export type Store = {
   accepted_payment_methods: string[];
   phone: string | null;
   address: string | null;
+  /** Imprimir automaticamente quando aceitar pedido */
+  auto_print?: boolean;
+  /** Nome da impressora (necessário para o modo "qz") */
+  printer_name?: string | null;
+  /** "browser" = window.print() 80mm | "qz" = agente local QZ Tray (Elgin USB/rede) */
+  printer_mode?: "browser" | "qz";
 };
 
 export type MenuCategory = {
