@@ -391,42 +391,96 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
       {cats.map(c => {
         const its = items.filter(i => i.category_id === c.id);
         return (
-          <Card
+          <CategoryAccordion
             key={c.id}
-            title={c.is_paused ? `${c.name} ⏸` : c.name}
-            action={
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => togglePauseCat(c.id, !c.is_paused)}
-                  title={c.is_paused ? "Despausar categoria" : "Pausar categoria"}
-                  className={`p-2 rounded-md ${c.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
-                  {c.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                </button>
-                <button onClick={() => delCat(c.id)} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
-              </div>
-            }
-          >
-            <CategorySchedule cat={c} onSave={(s) => saveCatSchedule(c.id, s)} />
-
-            <div className="space-y-3">
-              {its.map(i => (
-                <ItemEditorRow
-                  key={i.id}
-                  storeId={storeId}
-                  item={i}
-                  onChange={(patch) => updItem(i.id, patch)}
-                  onSave={() => saveItem(i.id)}
-                  onDelete={() => delItem(i.id)}
-                  onTogglePause={() => togglePauseItem(i.id, !i.is_paused)}
-                  onUploadImg={(f) => uploadItemImg(i.id, f)}
-                />
-              ))}
-              <button onClick={() => addItem(c.id)} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
-            </div>
-          </Card>
+            cat={c}
+            items={its}
+            storeId={storeId}
+            onTogglePause={() => togglePauseCat(c.id, !c.is_paused)}
+            onDelete={() => delCat(c.id)}
+            onSaveSchedule={(s) => saveCatSchedule(c.id, s)}
+            onItemChange={(id, patch) => updItem(id, patch)}
+            onSaveItem={(id) => saveItem(id)}
+            onDeleteItem={(id) => delItem(id)}
+            onTogglePauseItem={(id, paused) => togglePauseItem(id, paused)}
+            onUploadItemImg={(id, f) => uploadItemImg(id, f)}
+            onAddItem={() => addItem(c.id)}
+          />
         );
       })}
     </div>
+  );
+}
+
+/* ---------- Categoria colapsável ---------- */
+function CategoryAccordion({
+  cat, items, storeId,
+  onTogglePause, onDelete, onSaveSchedule,
+  onItemChange, onSaveItem, onDeleteItem, onTogglePauseItem, onUploadItemImg, onAddItem,
+}: {
+  cat: MenuCategory;
+  items: MenuItem[];
+  storeId: string;
+  onTogglePause: () => void;
+  onDelete: () => void;
+  onSaveSchedule: (s: ItemSchedule) => void;
+  onItemChange: (id: string, patch: Partial<MenuItem>) => void;
+  onSaveItem: (id: string) => void;
+  onDeleteItem: (id: string) => void;
+  onTogglePauseItem: (id: string, paused: boolean) => void;
+  onUploadItemImg: (id: string, f: File) => void;
+  onAddItem: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="rounded-3xl bg-gradient-card border border-border overflow-hidden">
+      <header className="flex items-center gap-2 p-4">
+        <button
+          type="button"
+          onClick={() => setOpen(o => !o)}
+          className="flex-1 flex items-center gap-3 text-left min-w-0">
+          <span className={`grid h-8 w-8 place-items-center rounded-full bg-card border border-border transition-transform ${open ? "rotate-180" : ""}`}>
+            <ChevronDown className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-semibold tracking-tight truncate flex items-center gap-2">
+              {cat.name}
+              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/15 text-warning">Pausada</span>}
+              {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
+            </h2>
+            <p className="text-xs text-muted-foreground">{items.length} item(ns)</p>
+          </div>
+        </button>
+        <button
+          onClick={onTogglePause}
+          title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
+          className={`p-2 rounded-md ${cat.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
+          {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        </button>
+        <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+      </header>
+
+      {open && (
+        <div className="px-4 pb-4 space-y-3 border-t border-border/40 pt-4">
+          <CategorySchedule cat={cat} onSave={onSaveSchedule} />
+          <div className="space-y-2">
+            {items.map(i => (
+              <ItemRow
+                key={i.id}
+                storeId={storeId}
+                item={i}
+                onChange={(patch) => onItemChange(i.id, patch)}
+                onSave={() => onSaveItem(i.id)}
+                onDelete={() => onDeleteItem(i.id)}
+                onTogglePause={() => onTogglePauseItem(i.id, !i.is_paused)}
+                onUploadImg={(f) => onUploadItemImg(i.id, f)}
+              />
+            ))}
+            <button onClick={onAddItem} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
