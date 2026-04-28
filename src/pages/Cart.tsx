@@ -9,6 +9,8 @@ import QuantityStepper from "@/components/delivery/QuantityStepper";
 import { formatBRL, type PaymentMethod, PAYMENT_LABEL } from "@/types/store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { getGuestProfile, saveGuestProfile, pushGuestOrder } from "@/lib/guestProfile";
+import { geocodeAddress, haversineKm, pickZone, type DeliveryZone } from "@/lib/geocoding";
 
 const PAY_OPTIONS: { id: PaymentMethod; Icon: any }[] = [
   { id: "pix", Icon: QrCode },
@@ -32,22 +34,72 @@ export default function Cart() {
   const [notes, setNotes] = useState("");
   const [changeFor, setChangeFor] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  // Zonas de entrega
+  const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [zoneFee, setZoneFee] = useState<number | null>(null);
+  const [distanceKm, setDistanceKm] = useState<number | null>(null);
+  const [zoneError, setZoneError] = useState<string | null>(null);
+  const [resolvingZone, setResolvingZone] = useState(false);
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
-  // Pré-fill se logado
+  // Pré-fill: localStorage primeiro, user depois
   useEffect(() => {
+    const g = getGuestProfile();
+    if (g.name) setName(g.name);
+    if (g.phone) setPhone(g.phone);
+    if (g.address) setAddress(g.address);
+    if (g.complement) setComplement(g.complement);
     if (user?.user_metadata) {
-      if (!name && user.user_metadata.full_name) setName(user.user_metadata.full_name);
-      if (!phone && user.user_metadata.phone) setPhone(user.user_metadata.phone);
+      if (!g.name && user.user_metadata.full_name) setName(user.user_metadata.full_name);
+      if (!g.phone && user.user_metadata.phone) setPhone(user.user_metadata.phone);
     }
   }, [user]); // eslint-disable-line
 
-  const fee = Number(store?.delivery_fee ?? 0);
+  // Carrega zonas se o modo for "zones"
+  useEffect(() => {
+    if (!store || store.delivery_mode !== "zones") { setZones([]); return; }
+    (async () => {
+      const { data } = await supabase.from("delivery_zones").select("*").eq("store_id", store.id).order("max_km");
+      setZones((data ?? []) as unknown as DeliveryZone[]);
+    })();
+  }, [store]);
+
+  // Calcula automaticamente a taxa quando endereço muda (debounced)
+  useEffect(() => {
+    if (!store || store.delivery_mode !== "zones") return;
+    if (!store.geocode_lat || !store.geocode_lng) {
+      setZoneError("A loja ainda não configurou a localização. Avise o atendente.");
+      return;
+    }
+    if (address.trim().length < 8) { setZoneFee(null); setDistanceKm(null); setZoneError(null); return; }
+    setResolvingZone(true);
+    const handle = setTimeout(async () => {
+      try {
+        const point = await geocodeAddress(address);
+        if (!point) { setZoneError("Endereço não encontrado. Inclua rua, número, bairro e cidade."); setZoneFee(null); setDistanceKm(null); return; }
+        const dist = haversineKm({ lat: store.geocode_lat!, lng: store.geocode_lng! }, point);
+        setDistanceKm(dist);
+        const r = pickZone(zones, dist);
+        if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); }
+        else { setZoneFee(Number(r.zone.fee)); setZoneError(null); }
+      } catch {
+        setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
+      } finally {
+        setResolvingZone(false);
+      }
+    }, 800);
+    return () => clearTimeout(handle);
+  }, [address, store, zones]);
+
+  const fee = store?.delivery_mode === "zones"
+    ? (zoneFee ?? 0)
+    : Number(store?.delivery_fee ?? 0);
   const discount = coupon.trim().toUpperCase() === "FOME10" ? subtotal * 0.1 : 0;
   const total = subtotal + fee - discount;
   const minOrder = Number(store?.min_order ?? 0);
   const belowMin = subtotal < minOrder;
+  const zoneBlocking = store?.delivery_mode === "zones" && (zoneFee === null || !!zoneError);
 
   const allowedPayments = useMemo<PaymentMethod[]>(() => {
     const arr = (store?.accepted_payment_methods ?? ["cash","pix","card_on_delivery"]) as PaymentMethod[];
@@ -84,7 +136,11 @@ export default function Cart() {
       return;
     }
     if (belowMin) { toast.error(`Pedido mínimo: ${formatBRL(minOrder)}`); return; }
+    if (zoneBlocking) { toast.error(zoneError ?? "Não conseguimos calcular a taxa de entrega"); return; }
     setSubmitting(true);
+
+    // Persiste perfil guest
+    saveGuestProfile({ name: name.trim(), phone: phone.trim(), address: address.trim(), complement: complement.trim() });
 
     const itemsPayload = lines.map(l => ({
       item_id: l.id,
@@ -120,6 +176,9 @@ export default function Cart() {
       toast.error(error?.message ?? "Falha ao criar pedido");
       return;
     }
+
+    // Salva no histórico do dispositivo
+    pushGuestOrder({ id: created.id, storeSlug: slug ?? "", code: created.code, createdAt: new Date().toISOString() });
 
     setSubmitting(false);
     clear();
@@ -181,6 +240,15 @@ export default function Cart() {
             className="w-full h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
           <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Observações (ponto de referência, sem cebola, etc)" rows={2}
             className="w-full rounded-xl bg-background border border-border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/60" />
+          {store?.delivery_mode === "zones" && (
+            <div className="text-xs">
+              {resolvingZone && <p className="text-muted-foreground">Calculando distância...</p>}
+              {!resolvingZone && distanceKm !== null && zoneFee !== null && !zoneError && (
+                <p className="text-success">📍 {distanceKm.toFixed(1)} km da loja • Taxa: {formatBRL(zoneFee)}</p>
+              )}
+              {!resolvingZone && zoneError && <p className="text-destructive">{zoneError}</p>}
+            </div>
+          )}
         </section>
 
         <section>
@@ -210,7 +278,10 @@ export default function Cart() {
 
         <section className="rounded-2xl bg-card border border-border p-4 space-y-2 text-sm">
           <Row label="Subtotal" value={formatBRL(subtotal)} />
-          <Row label="Taxa de entrega" value={fee === 0 ? "Grátis" : formatBRL(fee)} />
+          <Row
+            label={store?.delivery_mode === "zones" && distanceKm !== null ? `Taxa de entrega (${distanceKm.toFixed(1)} km)` : "Taxa de entrega"}
+            value={store?.delivery_mode === "zones" && zoneFee === null ? "Calcule pelo endereço" : (fee === 0 ? "Grátis" : formatBRL(fee))}
+          />
           {discount > 0 && <Row label="Desconto" value={`-${formatBRL(discount)}`} accent="success" />}
           <div className="border-t border-border pt-2 mt-2 flex items-center justify-between">
             <span className="font-semibold">Total</span>
@@ -222,7 +293,7 @@ export default function Cart() {
 
       <div className="fixed inset-x-0 bottom-0 z-40 glass border-t border-border/40 px-4 py-4">
         <div className="mx-auto max-w-2xl">
-          <button onClick={finish} disabled={submitting || belowMin} className="w-full h-14 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed">
+          <button onClick={finish} disabled={submitting || belowMin || zoneBlocking} className="w-full h-14 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed">
             {submitting ? "Enviando pedido..." : `Finalizar pedido • ${formatBRL(total)}`}
           </button>
         </div>
