@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
@@ -264,6 +264,10 @@ function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Stor
             className="w-40 h-12 rounded-xl bg-card border border-border px-4" />
         </Field>
         <p className="text-xs text-muted-foreground">Aparece para o cliente como tempo estimado.</p>
+      </Card>
+
+      <Card title="Impressão de comandas (Elgin)" desc="Imprima o pedido em impressora térmica 80mm.">
+        <PrinterSettings store={store} update={update} />
       </Card>
 
       <Card title="Horário de funcionamento">
