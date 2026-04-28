@@ -157,6 +157,8 @@ export type Order = {
   cancel_reason: string | null;
   created_at: string;
   updated_at: string;
+  rating_done?: boolean;
+  distance_km?: number | null;
 };
 
 export type OrderItemRow = {
