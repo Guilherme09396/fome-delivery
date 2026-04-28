@@ -351,7 +351,7 @@ const PREV_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string 
   delivered:   { to: "on_the_way", label: "Voltar p/ Saiu" },
 };
 
-function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void }) {
+function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order; onClose: () => void; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void }) {
   const { user } = useAuth();
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [confirm, setConfirm] = useState<null | { kind: "cancel" | "reject" | "back"; payload?: any }>(null);
@@ -382,7 +382,12 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
             <p className="text-xs text-muted-foreground">Pedido</p>
             <h2 className="font-semibold truncate">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
           </div>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border shrink-0"><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={onPrint} title="Imprimir comanda" className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-background border border-border hover:border-primary hover:text-primary text-sm">
+              <Printer className="h-4 w-4" /> Imprimir
+            </button>
+            <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border"><X className="h-4 w-4" /></button>
+          </div>
         </div>
         <div className="p-5 space-y-5">
           <section className="grid sm:grid-cols-2 gap-3 text-sm">
@@ -409,9 +414,23 @@ function OrderDetailModal({ order, onClose, onStatus }: { order: Order; onClose:
             <p className="font-semibold mb-2 text-sm">Itens</p>
             <ul className="space-y-2 text-sm">
               {items.map(it => (
-                <li key={it.id} className="flex items-center justify-between rounded-xl bg-background border border-border px-3 py-2">
-                  <span><span className="text-primary font-semibold mr-2">{it.quantity}×</span>{it.name}</span>
-                  <span>{formatBRL(it.line_total)}</span>
+                <li key={it.id} className="rounded-xl bg-background border border-border px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span><span className="text-primary font-semibold mr-2">{it.quantity}×</span>{it.name}</span>
+                    <span>{formatBRL(it.line_total)}</span>
+                  </div>
+                  {Array.isArray(it.modifiers) && it.modifiers.length > 0 && (
+                    <ul className="mt-1.5 ml-6 text-xs text-muted-foreground space-y-0.5 list-disc">
+                      {it.modifiers.map((m: any, idx: number) => (
+                        <li key={idx}>+ {m.name}{Number(m.price_delta) > 0 ? ` (${formatBRL(Number(m.price_delta))})` : ""}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {it.notes && (
+                    <p className="mt-2 text-xs px-2 py-1.5 rounded-md bg-warning/10 border border-warning/30 text-warning">
+                      <strong>Obs:</strong> {it.notes}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
