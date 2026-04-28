@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
 import { DAYS, formatBRL, emptySchedule } from "@/types/store";
 import ScheduleEditor from "@/components/store/ScheduleEditor";
 import ModifiersEditor from "@/components/store/ModifiersEditor";
+import DeliveryZonesEditor from "@/components/store/DeliveryZonesEditor";
 import { toast } from "sonner";
 
 const ACCENTS = [
@@ -222,18 +223,42 @@ function OperacaoTab({ store, update }: { store: Store; update: (p: Partial<Stor
       </Card>
 
       <Card title="Entrega" desc="Quanto cobra e até onde entrega.">
-        <div className="grid sm:grid-cols-3 gap-3">
-          <Field label="Taxa de entrega (R$)">
-            <input type="number" step="0.5" value={store.delivery_fee} onChange={e => update({ delivery_fee: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
-          </Field>
-          <Field label="Pedido mínimo (R$)">
-            <input type="number" step="1" value={store.min_order} onChange={e => update({ min_order: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
-          </Field>
-          <Field label="Raio de entrega (km)">
-            <input type="number" step="0.5" value={store.delivery_radius_km} onChange={e => update({ delivery_radius_km: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
-          </Field>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <button onClick={() => update({ delivery_mode: "fixed" })} className={`p-3 rounded-2xl border text-left ${(store.delivery_mode ?? "fixed") === "fixed" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}>
+            <div className="font-medium">Taxa fixa</div>
+            <p className="text-xs text-muted-foreground mt-1">Mesmo valor pra todo cliente.</p>
+          </button>
+          <button onClick={() => update({ delivery_mode: "zones" })} className={`p-3 rounded-2xl border text-left ${store.delivery_mode === "zones" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}>
+            <div className="font-medium flex items-center gap-1.5"><MapPin className="h-4 w-4" />Por distância (km)</div>
+            <p className="text-xs text-muted-foreground mt-1">Calcula automaticamente pelo endereço do cliente.</p>
+          </button>
         </div>
-        <p className="text-xs text-muted-foreground">Preview: {formatBRL(store.delivery_fee)} • mín {formatBRL(store.min_order)} • até {store.delivery_radius_km} km</p>
+
+        {(store.delivery_mode ?? "fixed") === "fixed" ? (
+          <div className="grid sm:grid-cols-3 gap-3">
+            <Field label="Taxa de entrega (R$)">
+              <input type="number" step="0.5" value={store.delivery_fee} onChange={e => update({ delivery_fee: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+            </Field>
+            <Field label="Pedido mínimo (R$)">
+              <input type="number" step="1" value={store.min_order} onChange={e => update({ min_order: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+            </Field>
+            <Field label="Raio de entrega (km)">
+              <input type="number" step="0.5" value={store.delivery_radius_km} onChange={e => update({ delivery_radius_km: Number(e.target.value) })} className="w-full h-12 rounded-xl bg-card border border-border px-4" />
+            </Field>
+          </div>
+        ) : (
+          <>
+            <Field label="Pedido mínimo (R$)">
+              <input type="number" step="1" value={store.min_order} onChange={e => update({ min_order: Number(e.target.value) })} className="w-full sm:w-60 h-12 rounded-xl bg-card border border-border px-4" />
+            </Field>
+            <DeliveryZonesEditor
+              storeId={store.id}
+              storeAddress={store.address}
+              geocode={{ lat: store.geocode_lat ?? null, lng: store.geocode_lng ?? null }}
+              onGeocoded={(lat, lng) => update({ geocode_lat: lat, geocode_lng: lng, delivery_mode: "zones" })}
+            />
+          </>
+        )}
       </Card>
 
       <Card title="Pagamentos aceitos" desc="Selecione as formas de pagamento na entrega.">
