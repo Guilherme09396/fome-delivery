@@ -32,6 +32,10 @@ export type Store = {
   printer_name?: string | null;
   /** "browser" = window.print() 80mm | "qz" = agente local QZ Tray (Elgin USB/rede) */
   printer_mode?: "browser" | "qz";
+  /** "fixed" = taxa única; "zones" = calcula por km via geocoding */
+  delivery_mode?: "fixed" | "zones";
+  geocode_lat?: number | null;
+  geocode_lng?: number | null;
 };
 
 export type MenuCategory = {
@@ -157,6 +161,8 @@ export type Order = {
   cancel_reason: string | null;
   created_at: string;
   updated_at: string;
+  rating_done?: boolean;
+  distance_km?: number | null;
 };
 
 export type OrderItemRow = {
@@ -204,3 +210,21 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 
 export const effectivePrice = (it: { price: number; promo_price: number | null }) =>
   it.promo_price && it.promo_price > 0 ? Number(it.promo_price) : Number(it.price);
+
+export type Review = {
+  id: string;
+  order_id: string;
+  store_id: string;
+  customer_user_id: string | null;
+  customer_name: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StoreRating = {
+  store_id: string;
+  total: number;
+  average: number;
+};
