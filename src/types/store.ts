@@ -32,6 +32,10 @@ export type Store = {
   printer_name?: string | null;
   /** "browser" = window.print() 80mm | "qz" = agente local QZ Tray (Elgin USB/rede) */
   printer_mode?: "browser" | "qz";
+  /** "fixed" = taxa única; "zones" = calcula por km via geocoding */
+  delivery_mode?: "fixed" | "zones";
+  geocode_lat?: number | null;
+  geocode_lng?: number | null;
 };
 
 export type MenuCategory = {
