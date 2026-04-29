@@ -58,8 +58,9 @@ async function fetchNominatim(q: string): Promise<GeoPoint | null> {
 }
 
 async function fetchPhoton(q: string): Promise<GeoPoint | null> {
-  // Photon (Komoot) — também grátis, sem key, costuma encontrar onde Nominatim falha.
-  const url = `${PHOTON_URL}?limit=1&lang=pt&q=${encodeURIComponent(q)}`;
+  // Photon (Komoot) — grátis, sem key. NÃO suporta lang=pt (retorna 400).
+  // Idiomas suportados: en, de, fr, it. Omitimos o param pra evitar erro.
+  const url = `${PHOTON_URL}?limit=1&q=${encodeURIComponent(q)}`;
   try {
     const res = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!res.ok) return null;
