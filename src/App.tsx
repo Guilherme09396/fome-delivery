@@ -8,6 +8,7 @@ import NotFound from "./pages/NotFound.tsx";
 import RestaurantPage from "./pages/Restaurant.tsx";
 import Cart from "./pages/Cart.tsx";
 import OrderTracking from "./pages/OrderTracking.tsx";
+import OrderChatPage from "./pages/OrderChatPage.tsx";
 import Auth from "./pages/Auth.tsx";
 import Painel from "./pages/Painel.tsx";
 import StoreEditor from "./pages/StoreEditor.tsx";
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/loja/:slug" element={<RestaurantPage />} />
             <Route path="/loja/:slug/cart" element={<Cart />} />
             <Route path="/loja/:slug/order/:id" element={<OrderTracking />} />
+            <Route path="/loja/:slug/order/:id/chat" element={<OrderChatPage />} />
             <Route path="/meus-pedidos" element={<MyOrders />} />
             <Route path="/entrar" element={<CustomerAuth />} />
             <Route path="/auth" element={<Auth />} />
