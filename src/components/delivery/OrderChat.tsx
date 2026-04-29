@@ -12,9 +12,11 @@ type Props = {
   className?: string;
   /** Quando true, omite o header próprio (porque o container externo já tem um). */
   embedded?: boolean;
+  /** Quando true, ocupa toda a altura do container ao invés de fixar 420px. */
+  fillHeight?: boolean;
 };
 
-export default function OrderChat({ orderId, storeId, sender, senderUserId, className, embedded }: Props) {
+export default function OrderChat({ orderId, storeId, sender, senderUserId, className, embedded, fillHeight }: Props) {
   const { messages } = useOrderChat(orderId);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -47,7 +49,7 @@ export default function OrderChat({ orderId, storeId, sender, senderUserId, clas
           <span className="text-xs text-muted-foreground">{messages.length} msg</span>
         </div>
       )}
-      <div className="h-[420px] overflow-y-auto p-3 space-y-2">
+      <div className={`${fillHeight ? "flex-1 min-h-0" : "h-[420px]"} overflow-y-auto p-3 space-y-2`}>
         {messages.length === 0 && (
           <p className="text-center text-xs text-muted-foreground py-8">Nenhuma mensagem ainda. Diga olá! 👋</p>
         )}
