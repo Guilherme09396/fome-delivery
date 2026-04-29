@@ -10,9 +10,11 @@ type Props = {
   sender: "customer" | "store";
   senderUserId: string | null;
   className?: string;
+  /** Quando true, omite o header próprio (porque o container externo já tem um). */
+  embedded?: boolean;
 };
 
-export default function OrderChat({ orderId, storeId, sender, senderUserId, className }: Props) {
+export default function OrderChat({ orderId, storeId, sender, senderUserId, className, embedded }: Props) {
   const { messages } = useOrderChat(orderId);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -33,13 +35,19 @@ export default function OrderChat({ orderId, storeId, sender, senderUserId, clas
     setText("");
   };
 
+  const wrapperClass = embedded
+    ? `flex flex-col ${className ?? ""}`
+    : `flex flex-col rounded-2xl bg-card border border-border overflow-hidden ${className ?? ""}`;
+
   return (
-    <div className={`flex flex-col rounded-2xl bg-card border border-border overflow-hidden ${className ?? ""}`}>
-      <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-        <p className="font-semibold text-sm">Conversa com {sender === "customer" ? "a loja" : "o cliente"}</p>
-        <span className="text-xs text-muted-foreground">{messages.length} msg</span>
-      </div>
-      <div className="flex-1 min-h-[240px] max-h-[420px] overflow-y-auto p-3 space-y-2">
+    <div className={wrapperClass}>
+      {!embedded && (
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+          <p className="font-semibold text-sm">Conversa com {sender === "customer" ? "a loja" : "o cliente"}</p>
+          <span className="text-xs text-muted-foreground">{messages.length} msg</span>
+        </div>
+      )}
+      <div className="h-[420px] overflow-y-auto p-3 space-y-2">
         {messages.length === 0 && (
           <p className="text-center text-xs text-muted-foreground py-8">Nenhuma mensagem ainda. Diga olá! 👋</p>
         )}

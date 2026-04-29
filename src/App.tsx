@@ -14,6 +14,7 @@ import StoreEditor from "./pages/StoreEditor.tsx";
 import OrderManager from "./pages/OrderManager.tsx";
 import Reports from "./pages/Reports.tsx";
 import MyOrders from "./pages/MyOrders.tsx";
+import CustomerAuth from "./pages/CustomerAuth.tsx";
 import { CartProvider } from "./context/CartContext";
 
 const queryClient = new QueryClient();
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/loja/:slug/cart" element={<Cart />} />
             <Route path="/loja/:slug/order/:id" element={<OrderTracking />} />
             <Route path="/meus-pedidos" element={<MyOrders />} />
+            <Route path="/entrar" element={<CustomerAuth />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/painel" element={<Painel />} />
             <Route path="/painel/loja/:id" element={<StoreEditor />} />

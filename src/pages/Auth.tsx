@@ -45,8 +45,8 @@ export default function Auth() {
         <div className="w-full max-w-md animate-fade-up">
           <div className="text-center mb-8">
             <span className="grid h-14 w-14 mx-auto place-items-center rounded-2xl bg-gradient-primary text-primary-foreground font-bold shadow-glow text-2xl">F</span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight">{mode === "signup" ? "Criar conta de dono" : "Entrar"}</h1>
-            <p className="text-muted-foreground mt-1">Gerencie sua loja no Fome</p>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight">{mode === "signup" ? "Criar conta de dono" : "Entrar como dono"}</h1>
+            <p className="text-muted-foreground mt-1">Acesso ao painel da loja no Fome</p>
           </div>
 
           <form onSubmit={submit} className="space-y-3">
@@ -68,6 +68,10 @@ export default function Auth() {
           <button onClick={() => setMode(mode === "signup" ? "signin" : "signup")} className="mt-6 w-full text-sm text-muted-foreground hover:text-foreground">
             {mode === "signup" ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar"}
           </button>
+
+          <Link to="/entrar" className="mt-3 block text-center text-xs text-muted-foreground hover:text-foreground">
+            É cliente? Acesse seu histórico aqui →
+          </Link>
         </div>
       </div>
     </div>

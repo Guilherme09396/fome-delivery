@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Check, ChefHat, Bike, PackageCheck, Home, Clock, XCircle, MessageSquare } from "lucide-react";
+import { Check, ChefHat, Bike, PackageCheck, Home, Clock, XCircle, MessageSquare, ChevronLeft } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
 import { useOrder } from "@/hooks/useOrders";
 import { useAuth } from "@/hooks/useAuth";
@@ -22,6 +22,7 @@ export default function OrderTracking() {
   const { store } = useStoreBySlug(slug);
   const { user } = useAuth();
   const { order, items, loading } = useOrder(id);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
@@ -106,11 +107,46 @@ export default function OrderTracking() {
           </div>
         )}
 
-        {/* Chat */}
-        <div>
-          <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Mensagens</h3>
-          <OrderChat orderId={order.id} storeId={order.store_id} sender="customer" senderUserId={user?.id ?? null} />
-        </div>
+        {/* Chat — colapsado por padrão. Abre em painel de altura fixa com scroll. */}
+        {!chatOpen ? (
+          <button
+            onClick={() => setChatOpen(true)}
+            className="w-full rounded-3xl bg-card border border-border hover:border-primary/60 p-5 flex items-center justify-between transition group"
+          >
+            <div className="flex items-center gap-3 text-left">
+              <div className="grid h-11 w-11 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow">
+                <MessageSquare className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-semibold">Falar com a loja</p>
+                <p className="text-xs text-muted-foreground">Tire dúvidas ou ajuste detalhes do pedido</p>
+              </div>
+            </div>
+            <span className="text-xs text-primary opacity-0 group-hover:opacity-100 transition">Abrir conversa →</span>
+          </button>
+        ) : (
+          <div className="rounded-3xl bg-card border border-border overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <button
+                onClick={() => setChatOpen(false)}
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <ChevronLeft className="h-4 w-4" /> Voltar
+              </button>
+              <p className="text-sm font-semibold inline-flex items-center gap-1.5">
+                <MessageSquare className="h-4 w-4 text-primary" /> Conversa com a loja
+              </p>
+              <span className="w-14" />
+            </div>
+            <OrderChat
+              orderId={order.id}
+              storeId={order.store_id}
+              sender="customer"
+              senderUserId={user?.id ?? null}
+              embedded
+            />
+          </div>
+        )}
 
         {order.status === "delivered" && !order.rating_done && (
           <OrderRatingForm order={order} />

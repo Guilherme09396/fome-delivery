@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Sparkles, Store as StoreIcon, LogIn, Receipt } from "lucide-react";
+import { Search, Sparkles, Receipt, User as UserIcon, LogOut } from "lucide-react";
 import StoreCard from "@/components/delivery/StoreCard";
 import { useActiveStores } from "@/hooks/useStore";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Index() {
   const [q, setQ] = useState("");
@@ -28,9 +29,15 @@ export default function Index() {
             <Link to="/meus-pedidos" className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border hover:border-primary/60 transition text-sm font-medium">
               <Receipt className="h-4 w-4" />Meus pedidos
             </Link>
-            <Link to={user ? "/painel" : "/auth"} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border hover:border-primary/60 transition text-sm font-medium">
-              {user ? <><StoreIcon className="h-4 w-4" />Meu painel</> : <><LogIn className="h-4 w-4" />Sou dono</>}
-            </Link>
+            {user ? (
+              <button onClick={() => supabase.auth.signOut()} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border hover:border-primary/60 transition text-sm font-medium" title={user.email ?? ""}>
+                <LogOut className="h-4 w-4" />Sair
+              </button>
+            ) : (
+              <Link to="/entrar" className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border hover:border-primary/60 transition text-sm font-medium">
+                <UserIcon className="h-4 w-4" />Entrar
+              </Link>
+            )}
           </div>
         </div>
       </header>
