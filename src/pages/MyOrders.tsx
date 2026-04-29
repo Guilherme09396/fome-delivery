@@ -113,8 +113,3 @@ export default function MyOrders() {
     </div>
   );
 }
-
-// Necessário porque o tipo Order do projeto pode ainda não ter rating_done
-declare module "@/types/store" {
-  interface Order { rating_done?: boolean }
-}
