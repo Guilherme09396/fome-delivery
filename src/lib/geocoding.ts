@@ -8,12 +8,67 @@ export type GeoPoint = { lat: number; lng: number };
 
 const CACHE_KEY = "fome:geo:cache";
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+const PHOTON_URL = "https://photon.komoot.io/api/";
 
 function readCache(): Record<string, GeoPoint> {
   try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}"); } catch { return {}; }
 }
 function writeCache(c: Record<string, GeoPoint>) {
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {}
+}
+
+/** Gera variações progressivamente mais simples do endereço para aumentar chance de hit.
+ *  Ex: "Rua X, 123, Centro, Cidade - UF" → tenta também sem número, sem bairro, etc. */
+function buildQueryVariants(raw: string): string[] {
+  const q = raw.trim().replace(/\s+/g, " ");
+  const variants = new Set<string>();
+  variants.add(q);
+  // remove "Brasil" duplicado e adiciona explícito
+  const noBr = q.replace(/,?\s*brasil\s*$/i, "").trim();
+  variants.add(noBr);
+  variants.add(`${noBr}, Brasil`);
+  // separa por vírgulas
+  const parts = noBr.split(",").map(p => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    // sem número (segundo segmento se for numérico)
+    const noNumber = parts.filter(p => !/^\d+[a-z]?$/i.test(p)).join(", ");
+    variants.add(noNumber);
+    variants.add(`${noNumber}, Brasil`);
+    // só rua + cidade/UF (primeiro + últimos 2)
+    if (parts.length >= 3) {
+      variants.add([parts[0], ...parts.slice(-2)].join(", "));
+      variants.add([parts[0], ...parts.slice(-2)].join(", ") + ", Brasil");
+      // só cidade/UF
+      variants.add(parts.slice(-2).join(", "));
+    }
+  }
+  return Array.from(variants).filter(v => v.length >= 5);
+}
+
+async function fetchNominatim(q: string): Promise<GeoPoint | null> {
+  const url = `${NOMINATIM_URL}?format=json&limit=1&countrycodes=br&addressdetails=0&q=${encodeURIComponent(q)}`;
+  try {
+    const res = await fetch(url, { headers: { "Accept": "application/json", "Accept-Language": "pt-BR" } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || data.length === 0) return null;
+    const p = { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+    return Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null;
+  } catch { return null; }
+}
+
+async function fetchPhoton(q: string): Promise<GeoPoint | null> {
+  // Photon (Komoot) — também grátis, sem key, costuma encontrar onde Nominatim falha.
+  const url = `${PHOTON_URL}?limit=1&lang=pt&q=${encodeURIComponent(q)}`;
+  try {
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const feat = data?.features?.[0];
+    if (!feat?.geometry?.coordinates) return null;
+    const [lng, lat] = feat.geometry.coordinates;
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat: Number(lat), lng: Number(lng) } : null;
+  } catch { return null; }
 }
 
 /** Busca lat/lng pra um endereço livre. Retorna null se não encontrar. */
@@ -24,18 +79,17 @@ export async function geocodeAddress(address: string): Promise<GeoPoint | null> 
   const key = q.toLowerCase();
   if (cache[key]) return cache[key];
 
-  const url = `${NOMINATIM_URL}?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, {
-    headers: { "Accept": "application/json" },
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (!Array.isArray(data) || data.length === 0) return null;
-  const point: GeoPoint = { lat: Number(data[0].lat), lng: Number(data[0].lon) };
-  if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null;
-  cache[key] = point;
-  writeCache(cache);
-  return point;
+  const variants = buildQueryVariants(q);
+  // Tenta Nominatim em cada variação; se nenhuma der, tenta Photon nas mesmas variações.
+  for (const v of variants) {
+    const p = await fetchNominatim(v);
+    if (p) { cache[key] = p; writeCache(cache); return p; }
+  }
+  for (const v of variants) {
+    const p = await fetchPhoton(v);
+    if (p) { cache[key] = p; writeCache(cache); return p; }
+  }
+  return null;
 }
 
 /** Distância em km entre dois pontos (fórmula de Haversine). */
