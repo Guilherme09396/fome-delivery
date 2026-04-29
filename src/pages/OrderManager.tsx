@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useStoreOrders } from "@/hooks/useOrders";
 import OrderChat from "@/components/delivery/OrderChat";
+import AddressMap from "@/components/delivery/AddressMap";
 import type { Order, OrderItemRow, OrderStatus, Store } from "@/types/store";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
 import { toast } from "sonner";
@@ -409,6 +410,10 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
               {order.delivery_notes}
             </div>
           )}
+
+          <section>
+            <AddressMap address={order.delivery_address} complement={order.delivery_complement} />
+          </section>
 
           <section>
             <p className="font-semibold mb-2 text-sm">Itens</p>
