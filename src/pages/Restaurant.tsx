@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, Bike, Plus, Flame } from "lucide-react";
+import { ArrowLeft, Clock, Bike, Plus, Flame, Star, Receipt } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
 import { useCart } from "@/context/CartContext";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
@@ -8,6 +8,8 @@ import CartBar from "@/components/delivery/CartBar";
 import { formatBRL, effectivePrice, type MenuItem } from "@/types/store";
 import { isHiddenForCustomer } from "@/lib/menuRules";
 import ItemModifiersDialog from "@/components/delivery/ItemModifiersDialog";
+import StoreReviews from "@/components/delivery/StoreReviews";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 export default function RestaurantPage() {
@@ -17,11 +19,24 @@ export default function RestaurantPage() {
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const nav = useNavigate();
   const [openItem, setOpenItem] = useState<MenuItem | null>(null);
+  const [ratingSummary, setRatingSummary] = useState<{ average: number; total: number } | null>(null);
 
   useEffect(() => {
     if (store) applyStoreTheme(store);
     return () => { resetTheme(); };
   }, [store]);
+
+  // Carrega resumo de avaliações pra exibir no header
+  useEffect(() => {
+    if (!store?.id) return;
+    let cancel = false;
+    (async () => {
+      const { data } = await supabase.from("store_ratings").select("*").eq("store_id", store.id).maybeSingle();
+      if (cancel || !data) return;
+      setRatingSummary({ average: Number((data as any).average), total: Number((data as any).total) });
+    })();
+    return () => { cancel = true; };
+  }, [store?.id]);
 
   // Esconde itens pausados / fora de horário / indisponíveis. Categorias sem
   // itens visíveis também somem (do menu e da navegação sticky).
@@ -77,9 +92,24 @@ export default function RestaurantPage() {
               <span className="text-muted-foreground">•</span>
               <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Bike className="h-4 w-4" />{store.delivery_fee === 0 ? "Entrega grátis" : formatBRL(store.delivery_fee)}</span>
               {store.min_order > 0 && (<><span className="text-muted-foreground">•</span><span className="text-muted-foreground">mín {formatBRL(store.min_order)}</span></>)}
+              {ratingSummary && ratingSummary.total > 0 && (
+                <>
+                  <span className="text-muted-foreground">•</span>
+                  <span className="inline-flex items-center gap-1.5 text-warning font-medium">
+                    <Star className="h-4 w-4 fill-warning" />
+                    {ratingSummary.average.toFixed(1)}
+                    <span className="text-muted-foreground font-normal">({ratingSummary.total})</span>
+                  </span>
+                </>
+              )}
             </div>
             {store.is_paused && <p className="mt-3 text-warning text-sm font-medium">⏸ Loja temporariamente pausada — pedidos suspensos.</p>}
           </div>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Link to="/meus-pedidos" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition">
+            <Receipt className="h-3.5 w-3.5" /> Meus pedidos
+          </Link>
         </div>
       </div>
 
@@ -134,6 +164,13 @@ export default function RestaurantPage() {
             </div>
           </section>
         ))}
+
+        {store && (
+          <section className="pt-4">
+            <h2 className="text-xl font-semibold tracking-tight mb-4">Avaliações</h2>
+            <StoreReviews storeId={store.id} />
+          </section>
+        )}
       </div>
 
       <CartBar />
