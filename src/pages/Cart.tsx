@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Trash2, Tag, CreditCard, Wallet, QrCode, MapPin, User } from "lucide-react";
+import { ArrowLeft, Trash2, Tag, CreditCard, Wallet, QrCode, MapPin, User, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useStoreBySlug } from "@/hooks/useStore";
@@ -32,6 +32,10 @@ export default function Cart() {
   const [address, setAddress] = useState("");
   const [complement, setComplement] = useState("");
   const [notes, setNotes] = useState("");
+  const [cep, setCep] = useState("");
+  const [number, setNumber] = useState("");
+  const [cepLoading, setCepLoading] = useState(false);
+  const [cepError, setCepError] = useState<string | null>(null);
   const [changeFor, setChangeFor] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   // Zonas de entrega
@@ -109,6 +113,28 @@ export default function Cart() {
   useEffect(() => {
     if (allowedPayments.length && !allowedPayments.includes(pay)) setPay(allowedPayments[0]);
   }, [allowedPayments]); // eslint-disable-line
+
+  const lookupCep = async () => {
+    const raw = cep.replace(/\D/g, "");
+    if (raw.length !== 8) { setCepError("CEP inválido. Use 8 dígitos."); return; }
+    setCepLoading(true); setCepError(null);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${raw}/json/`);
+      const data = await res.json();
+      if (!res.ok || data.erro) { setCepError("CEP não encontrado."); return; }
+      const parts = [
+        data.logradouro,
+        number.trim() ? number.trim() : null,
+        data.bairro,
+        data.localidade && data.uf ? `${data.localidade} - ${data.uf}` : (data.localidade ?? null),
+      ].filter(Boolean);
+      setAddress(parts.join(", "));
+    } catch {
+      setCepError("Não foi possível consultar o CEP agora.");
+    } finally {
+      setCepLoading(false);
+    }
+  };
 
   if (lines.length === 0) {
     return (
@@ -234,6 +260,33 @@ export default function Cart() {
 
         <section className="rounded-2xl bg-card border border-border p-4 space-y-3">
           <h3 className="text-sm font-semibold flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" />Endereço de entrega</h3>
+          <div className="grid grid-cols-[1fr_120px_auto] gap-2">
+            <input
+              value={cep}
+              onChange={e => setCep(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookupCep(); } }}
+              placeholder="CEP (opcional, agiliza a busca)"
+              inputMode="numeric"
+              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+            <input
+              value={number}
+              onChange={e => setNumber(e.target.value)}
+              placeholder="Número"
+              inputMode="numeric"
+              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+            <button
+              type="button"
+              onClick={lookupCep}
+              disabled={cepLoading}
+              className="h-12 px-4 rounded-xl bg-gradient-primary text-primary-foreground font-medium inline-flex items-center gap-1.5 shadow-glow disabled:opacity-60"
+            >
+              <Search className="h-4 w-4" />
+              {cepLoading ? "..." : "Buscar"}
+            </button>
+          </div>
+          {cepError && <p className="text-xs text-destructive">{cepError}</p>}
           <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Rua, número, bairro"
             className="w-full h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
           <input value={complement} onChange={e => setComplement(e.target.value)} placeholder="Complemento (apto, casa)"
