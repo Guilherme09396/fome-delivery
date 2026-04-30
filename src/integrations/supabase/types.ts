@@ -749,29 +749,55 @@ export type Database = {
         Args: { _order_id: string; _user_id: string }
         Returns: boolean
       }
-      create_order_with_items: {
-        Args: {
-          _auto_accept: boolean
-          _change_for: number
-          _customer_name: string
-          _customer_phone: string
-          _delivery_address: string
-          _delivery_complement: string
-          _delivery_fee: number
-          _delivery_notes: string
-          _discount: number
-          _estimated_minutes: number
-          _items: Json
-          _payment_method: string
-          _store_id: string
-          _subtotal: number
-          _total: number
-        }
-        Returns: {
-          code: string
-          id: string
-        }[]
-      }
+      create_order_with_items:
+        | {
+            Args: {
+              _auto_accept: boolean
+              _change_for: number
+              _customer_name: string
+              _customer_phone: string
+              _delivery_address: string
+              _delivery_complement: string
+              _delivery_fee: number
+              _delivery_notes: string
+              _discount: number
+              _estimated_minutes: number
+              _items: Json
+              _payment_method: string
+              _store_id: string
+              _subtotal: number
+              _total: number
+            }
+            Returns: {
+              code: string
+              id: string
+            }[]
+          }
+        | {
+            Args: {
+              _auto_accept: boolean
+              _change_for: number
+              _customer_name: string
+              _customer_phone: string
+              _delivery_address: string
+              _delivery_complement: string
+              _delivery_fee: number
+              _delivery_notes: string
+              _discount: number
+              _estimated_minutes: number
+              _geocode_lat?: number
+              _geocode_lng?: number
+              _items: Json
+              _payment_method: string
+              _store_id: string
+              _subtotal: number
+              _total: number
+            }
+            Returns: {
+              code: string
+              id: string
+            }[]
+          }
       generate_order_code: { Args: never; Returns: string }
       has_role: {
         Args: {
