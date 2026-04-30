@@ -5,13 +5,16 @@ import { geocodeAddress, type GeoPoint } from "@/lib/geocoding";
 type Props = {
   address: string;
   complement?: string | null;
+  /** Coordenadas pré-calculadas (preferível). Quando presentes, evita o geocoding. */
+  lat?: number | null;
+  lng?: number | null;
   className?: string;
 };
 
 /** Mapa simples via OpenStreetMap embed (sem API key).
- *  Geocoda o endereço e renderiza um iframe centrado no ponto + marker.
- *  Mostra link "Abrir no mapa" pra navegação externa. */
-export default function AddressMap({ address, complement, className }: Props) {
+ *  Usa coordenadas salvas no pedido se disponíveis (mais preciso).
+ *  Caso contrário, geocoda o endereço como fallback. */
+export default function AddressMap({ address, complement, lat, lng, className }: Props) {
   const [point, setPoint] = useState<GeoPoint | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +22,12 @@ export default function AddressMap({ address, complement, className }: Props) {
   useEffect(() => {
     let cancel = false;
     setLoading(true); setError(null); setPoint(null);
+    // Se já temos coordenadas salvas, usa direto (mais preciso, sem requisição).
+    if (typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng)) {
+      setPoint({ lat, lng });
+      setLoading(false);
+      return () => { cancel = true; };
+    }
     (async () => {
       const p = await geocodeAddress(address);
       if (cancel) return;
@@ -27,7 +36,7 @@ export default function AddressMap({ address, complement, className }: Props) {
       setLoading(false);
     })();
     return () => { cancel = true; };
-  }, [address]);
+  }, [address, lat, lng]);
 
   // bbox ~600m em torno do ponto
   const delta = 0.005;
