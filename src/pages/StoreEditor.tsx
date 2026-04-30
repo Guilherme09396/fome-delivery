@@ -672,38 +672,15 @@ function ItemRow({
   };
 
   if (!editing) {
+    const hasPromo = item.promo_price && Number(item.promo_price) > 0;
     return (
-      <div className={`flex items-center gap-3 rounded-xl bg-card border p-3 ${item.is_paused ? "border-warning/40" : "border-border"}`}>
-        <div className="h-12 w-12 rounded-lg bg-secondary overflow-hidden shrink-0 grid place-items-center">
-          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="text-xl opacity-30">🍴</span>}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-medium truncate">{item.name || <span className="text-muted-foreground italic">Sem nome</span>}</p>
-            {item.is_popular && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Popular</span>}
-            {item.is_paused && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning">⏸ Pausado</span>}
-            {!item.is_available && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Indisponível</span>}
-            {item.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
-            <span className="font-semibold text-foreground">{formatBRL(Number(item.price) || 0)}</span>
-            {item.promo_price && Number(item.promo_price) > 0 && <span className="text-warning">Promo {formatBRL(Number(item.promo_price))}</span>}
-          </p>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={onTogglePause}
-            title={item.is_paused ? "Despausar" : "Pausar"}
-            className={`h-9 w-9 grid place-items-center rounded-lg border ${item.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"}`}>
-            {item.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={startEdit}
-            className="h-9 px-3 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium inline-flex items-center gap-1.5">
-            <Pencil className="h-3.5 w-3.5" /> Editar
-          </button>
-        </div>
-      </div>
+      <ItemRowReadOnly
+        item={item}
+        onTogglePause={onTogglePause}
+        onEdit={startEdit}
+        onDelete={onDelete}
+        hasPromo={!!hasPromo}
+      />
     );
   }
 
