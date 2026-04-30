@@ -362,6 +362,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
   const { user } = useAuth();
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [confirm, setConfirm] = useState<null | { kind: "cancel" | "reject" | "back"; payload?: any }>(null);
+  const [showMap, setShowMap] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -418,7 +419,31 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
           )}
 
           <section>
-            <AddressMap address={order.delivery_address} complement={order.delivery_complement} />
+            {!showMap ? (
+              <button
+                type="button"
+                onClick={() => setShowMap(true)}
+                className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-2xl bg-background border border-border hover:border-primary hover:text-primary text-sm font-medium">
+                <MapPin className="h-4 w-4" /> Ver mapa do endereço
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowMap(false)}
+                    className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+                    <X className="h-3 w-3" /> Esconder mapa
+                  </button>
+                </div>
+                <AddressMap
+                  address={order.delivery_address}
+                  complement={order.delivery_complement}
+                  lat={order.geocode_lat ?? null}
+                  lng={order.geocode_lng ?? null}
+                />
+              </div>
+            )}
           </section>
 
           <section>
