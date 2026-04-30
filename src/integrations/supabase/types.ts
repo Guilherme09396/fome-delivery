@@ -427,6 +427,8 @@ export type Database = {
           discount: number
           distance_km: number | null
           estimated_minutes: number | null
+          geocode_lat: number | null
+          geocode_lng: number | null
           id: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status: Database["public"]["Enums"]["payment_status"]
@@ -456,6 +458,8 @@ export type Database = {
           discount?: number
           distance_km?: number | null
           estimated_minutes?: number | null
+          geocode_lat?: number | null
+          geocode_lng?: number | null
           id?: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
@@ -485,6 +489,8 @@ export type Database = {
           discount?: number
           distance_km?: number | null
           estimated_minutes?: number | null
+          geocode_lat?: number | null
+          geocode_lng?: number | null
           id?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
