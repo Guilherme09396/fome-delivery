@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin, Search, MoreVertical, Copy, ArrowDownUp, Boxes } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
@@ -325,6 +325,9 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
   items: MenuItem[]; setItems: (v: MenuItem[]) => void;
 }) {
   const [newCat, setNewCat] = useState("");
+  const [search, setSearch] = useState("");
+  const [filterCat, setFilterCat] = useState<string>(""); // "" = todas
+  const [addOpen, setAddOpen] = useState(false);
 
   const addCat = async () => {
     if (!newCat.trim()) return;
@@ -398,14 +401,63 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
     toast.success("Foto enviada");
   };
 
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const q = norm(search.trim());
+  const visibleCats = filterCat ? cats.filter(c => c.id === filterCat) : cats;
+
   return (
-    <div className="space-y-6 animate-fade-up">
-      <Card title="Nova categoria">
-        <div className="flex gap-2">
-          <input value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="Ex: Mais pedidos" className="flex-1 h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
-          <button onClick={addCat} className="h-12 px-5 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow inline-flex items-center gap-1.5"><Plus className="h-4 w-4" />Adicionar</button>
+    <div className="space-y-4 animate-fade-up">
+      {/* Barra de ações: busca, filtro de categoria, adicionar categoria */}
+      <div className="sticky top-[120px] z-20 -mx-4 px-4 py-2 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border/40">
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex-1 min-w-[220px] relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar um item"
+              className="w-full h-11 pl-9 pr-4 rounded-xl bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary/60 text-sm"
+            />
+          </div>
+          <div className="relative min-w-[200px] flex-1 sm:flex-none">
+            <select
+              value={filterCat}
+              onChange={e => setFilterCat(e.target.value)}
+              className="appearance-none w-full h-11 pl-4 pr-10 rounded-xl bg-card border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/60">
+              <option value="">Selecionar categoria</option>
+              {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          </div>
+          {!addOpen ? (
+            <button
+              onClick={() => setAddOpen(true)}
+              className="h-11 px-4 rounded-xl bg-card border border-border hover:border-primary text-sm font-medium inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4" /> Adicionar categoria
+            </button>
+          ) : (
+            <div className="flex gap-1.5 flex-1 sm:flex-none min-w-[260px]">
+              <input
+                autoFocus value={newCat}
+                onChange={e => setNewCat(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { addCat(); setAddOpen(false); } if (e.key === "Escape") { setAddOpen(false); setNewCat(""); } }}
+                placeholder="Nome da nova categoria"
+                className="flex-1 h-11 rounded-xl bg-card border border-border px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/60"
+              />
+              <button
+                onClick={() => { addCat(); setAddOpen(false); }}
+                className="h-11 px-4 rounded-xl bg-gradient-primary text-primary-foreground text-sm font-semibold shadow-glow">Criar</button>
+              <button
+                onClick={() => { setAddOpen(false); setNewCat(""); }}
+                title="Cancelar"
+                className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
+            </div>
+          )}
+          <button title="Reordenar (em breve)" disabled className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground opacity-60">
+            <ArrowDownUp className="h-4 w-4" />
+          </button>
         </div>
-      </Card>
+      </div>
 
       {cats.length === 0 && (
         <div className="rounded-3xl border border-dashed border-border bg-card/30 p-10 text-center text-muted-foreground">
@@ -413,14 +465,18 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
         </div>
       )}
 
-      {cats.map(c => {
-        const its = items.filter(i => i.category_id === c.id);
+      {visibleCats.map(c => {
+        let its = items.filter(i => i.category_id === c.id);
+        if (q) its = its.filter(i => norm(i.name).includes(q) || norm(i.description ?? "").includes(q));
+        // Se está filtrando e a categoria não tem itens correspondentes, esconde
+        if ((q || filterCat) && its.length === 0 && q) return null;
         return (
           <CategoryAccordion
             key={c.id}
             cat={c}
             items={its}
             storeId={storeId}
+            forceOpen={!!q || !!filterCat}
             onTogglePause={() => togglePauseCat(c.id, !c.is_paused)}
             onDelete={() => delCat(c.id)}
             onSaveSchedule={(s) => saveCatSchedule(c.id, s)}
