@@ -210,6 +210,8 @@ export default function Cart() {
       _estimated_minutes: store.default_prep_minutes ?? 30,
       _auto_accept: !!store.auto_accept,
       _items: itemsPayload as any,
+      _geocode_lat: customerGeo?.lat ?? null,
+      _geocode_lng: customerGeo?.lng ?? null,
     });
 
     const created = Array.isArray(data) ? data[0] : (data as any);
@@ -217,17 +219,6 @@ export default function Cart() {
       setSubmitting(false);
       toast.error(error?.message ?? "Falha ao criar pedido");
       return;
-    }
-
-    // Salva coordenadas exatas no pedido (RLS permite via "customer cancels..." não, mas a inserção via RPC já criou o registro como o usuário/anon — usamos o update via store owner? Não, esse é o cliente.
-    // Para simplificar e respeitar RLS, salvamos na criação não é possível pelo RPC atual. Como fallback, atualizamos via update direto: só funciona pra owner ou admin.
-    // Solução escalável sem migration extra: usar update no próprio order pelo customer não é permitido (apenas para cancelar pending).
-    // Portanto: tentamos um update; se falhar, ignoramos silenciosamente — o gestor cai no fallback de geocoding.
-    if (customerGeo) {
-      await supabase
-        .from("orders")
-        .update({ geocode_lat: customerGeo.lat, geocode_lng: customerGeo.lng })
-        .eq("id", created.id);
     }
 
     // Salva no histórico do dispositivo
