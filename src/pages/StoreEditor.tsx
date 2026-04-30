@@ -638,6 +638,79 @@ function CategorySchedule({ cat, onSave }: { cat: MenuCategory; onSave: (s: Item
 }
 
 /* ---------- Item: linha read-only + modo de edição ---------- */
+function ItemRowReadOnly({ item, onTogglePause, onEdit, onDelete, hasPromo }: {
+  item: MenuItem;
+  onTogglePause: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  hasPromo: boolean;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const displayPrice = hasPromo ? Number(item.promo_price) : Number(item.price);
+  return (
+    <div className={`rounded-xl bg-card border ${item.is_paused ? "border-warning/40" : "border-border"} overflow-hidden`}>
+      <div className="flex items-center gap-3 p-2.5">
+        <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-lg bg-secondary overflow-hidden shrink-0 grid place-items-center">
+          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="text-base opacity-30">🍴</span>}
+        </div>
+        <button onClick={onEdit} className="flex-1 min-w-0 text-left">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold text-sm truncate">{item.name || <span className="text-muted-foreground italic font-normal">Sem nome</span>}</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap mt-0.5">
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Oferta Simples</span>
+            {item.is_popular && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Popular</span>}
+            {!item.is_available && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Indisponível</span>}
+            {item.description && <span className="text-xs text-muted-foreground truncate">{item.description}</span>}
+          </div>
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button disabled title="Estoque (em breve)" className="hidden sm:inline-flex h-8 px-2.5 items-center rounded-md bg-background border border-border text-xs text-muted-foreground opacity-60">Estoque</button>
+          <span className="hidden sm:inline-flex h-8 px-2.5 items-center rounded-md bg-background border border-border text-xs font-semibold">
+            {formatBRL(displayPrice || 0)}
+          </span>
+          <button onClick={onEdit} title="Editar preço/oferta" className="h-8 w-8 grid place-items-center rounded-md bg-background border border-border text-muted-foreground hover:text-primary hover:border-primary">
+            <Tag className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={onTogglePause}
+            title={item.is_paused ? "Despausar" : "Pausar"}
+            className={`h-8 w-8 grid place-items-center rounded-md border ${item.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"} bg-background`}>
+            {item.is_paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          </button>
+          <div className="relative">
+            <button onClick={() => setMenuOpen(o => !o)} title="Mais opções" className="h-8 w-8 grid place-items-center rounded-md bg-background border border-border text-muted-foreground hover:text-foreground">
+              <MoreVertical className="h-3.5 w-3.5" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-20 w-44 rounded-xl bg-card border border-border shadow-lg overflow-hidden">
+                  <button onClick={() => { setMenuOpen(false); onEdit(); }} className="w-full text-left px-3 py-2 text-sm hover:bg-accent inline-flex items-center gap-2">
+                    <Pencil className="h-3.5 w-3.5" /> Editar item
+                  </button>
+                  <button onClick={() => { setMenuOpen(false); onDelete(); }} className="w-full text-left px-3 py-2 text-sm hover:bg-destructive/10 hover:text-destructive inline-flex items-center gap-2">
+                    <Trash2 className="h-3.5 w-3.5" /> Excluir
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      {item.schedule?.enabled && (
+        <button onClick={onEdit} className="w-full px-3 py-1.5 bg-background/50 border-t border-border/40 flex items-center justify-between text-left">
+          <span className="text-xs text-primary inline-flex items-center gap-1.5">
+            <Calendar className="h-3 w-3" />
+            Item disponível em período específico
+          </span>
+          <ChevronDown className="h-3 w-3 text-muted-foreground -rotate-90" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ItemRow({
   storeId, item, onChange, onSave, onDelete, onTogglePause, onUploadImg,
 }: {
