@@ -163,6 +163,8 @@ export type Order = {
   updated_at: string;
   rating_done?: boolean;
   distance_km?: number | null;
+  geocode_lat?: number | null;
+  geocode_lng?: number | null;
 };
 
 export type OrderItemRow = {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin, Search, MoreVertical, Copy, ArrowDownUp, Boxes } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
@@ -325,6 +325,9 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
   items: MenuItem[]; setItems: (v: MenuItem[]) => void;
 }) {
   const [newCat, setNewCat] = useState("");
+  const [search, setSearch] = useState("");
+  const [filterCat, setFilterCat] = useState<string>(""); // "" = todas
+  const [addOpen, setAddOpen] = useState(false);
 
   const addCat = async () => {
     if (!newCat.trim()) return;
@@ -398,14 +401,63 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
     toast.success("Foto enviada");
   };
 
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const q = norm(search.trim());
+  const visibleCats = filterCat ? cats.filter(c => c.id === filterCat) : cats;
+
   return (
-    <div className="space-y-6 animate-fade-up">
-      <Card title="Nova categoria">
-        <div className="flex gap-2">
-          <input value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="Ex: Mais pedidos" className="flex-1 h-12 rounded-xl bg-card border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60" />
-          <button onClick={addCat} className="h-12 px-5 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow inline-flex items-center gap-1.5"><Plus className="h-4 w-4" />Adicionar</button>
+    <div className="space-y-4 animate-fade-up">
+      {/* Barra de ações: busca, filtro de categoria, adicionar categoria */}
+      <div className="sticky top-[120px] z-20 -mx-4 px-4 py-2 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border/40">
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex-1 min-w-[220px] relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar um item"
+              className="w-full h-11 pl-9 pr-4 rounded-xl bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary/60 text-sm"
+            />
+          </div>
+          <div className="relative min-w-[200px] flex-1 sm:flex-none">
+            <select
+              value={filterCat}
+              onChange={e => setFilterCat(e.target.value)}
+              className="appearance-none w-full h-11 pl-4 pr-10 rounded-xl bg-card border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/60">
+              <option value="">Selecionar categoria</option>
+              {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          </div>
+          {!addOpen ? (
+            <button
+              onClick={() => setAddOpen(true)}
+              className="h-11 px-4 rounded-xl bg-card border border-border hover:border-primary text-sm font-medium inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4" /> Adicionar categoria
+            </button>
+          ) : (
+            <div className="flex gap-1.5 flex-1 sm:flex-none min-w-[260px]">
+              <input
+                autoFocus value={newCat}
+                onChange={e => setNewCat(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { addCat(); setAddOpen(false); } if (e.key === "Escape") { setAddOpen(false); setNewCat(""); } }}
+                placeholder="Nome da nova categoria"
+                className="flex-1 h-11 rounded-xl bg-card border border-border px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/60"
+              />
+              <button
+                onClick={() => { addCat(); setAddOpen(false); }}
+                className="h-11 px-4 rounded-xl bg-gradient-primary text-primary-foreground text-sm font-semibold shadow-glow">Criar</button>
+              <button
+                onClick={() => { setAddOpen(false); setNewCat(""); }}
+                title="Cancelar"
+                className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
+            </div>
+          )}
+          <button title="Reordenar (em breve)" disabled className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground opacity-60">
+            <ArrowDownUp className="h-4 w-4" />
+          </button>
         </div>
-      </Card>
+      </div>
 
       {cats.length === 0 && (
         <div className="rounded-3xl border border-dashed border-border bg-card/30 p-10 text-center text-muted-foreground">
@@ -413,14 +465,18 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
         </div>
       )}
 
-      {cats.map(c => {
-        const its = items.filter(i => i.category_id === c.id);
+      {visibleCats.map(c => {
+        let its = items.filter(i => i.category_id === c.id);
+        if (q) its = its.filter(i => norm(i.name).includes(q) || norm(i.description ?? "").includes(q));
+        // Se está filtrando e a categoria não tem itens correspondentes, esconde
+        if ((q || filterCat) && its.length === 0 && q) return null;
         return (
           <CategoryAccordion
             key={c.id}
             cat={c}
             items={its}
             storeId={storeId}
+            forceOpen={!!q || !!filterCat}
             onTogglePause={() => togglePauseCat(c.id, !c.is_paused)}
             onDelete={() => delCat(c.id)}
             onSaveSchedule={(s) => saveCatSchedule(c.id, s)}
@@ -439,13 +495,14 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
 
 /* ---------- Categoria colapsável ---------- */
 function CategoryAccordion({
-  cat, items, storeId,
+  cat, items, storeId, forceOpen,
   onTogglePause, onDelete, onSaveSchedule,
   onItemChange, onSaveItem, onDeleteItem, onTogglePauseItem, onUploadItemImg, onAddItem,
 }: {
   cat: MenuCategory;
   items: MenuItem[];
   storeId: string;
+  forceOpen?: boolean;
   onTogglePause: () => void;
   onDelete: () => void;
   onSaveSchedule: (s: ItemSchedule) => void;
@@ -456,39 +513,81 @@ function CategoryAccordion({
   onUploadItemImg: (id: string, f: File) => void;
   onAddItem: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openLocal, setOpenLocal] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const open = forceOpen ?? openLocal;
   return (
-    <section className="rounded-3xl bg-gradient-card border border-border overflow-hidden">
-      <header className="flex items-center gap-2 p-4">
+    <section className="rounded-2xl bg-card/40 border border-border overflow-hidden">
+      <header className="flex items-center gap-2 px-3 sm:px-4 py-2.5">
         <button
           type="button"
-          onClick={() => setOpen(o => !o)}
-          className="flex-1 flex items-center gap-3 text-left min-w-0">
-          <span className={`grid h-8 w-8 place-items-center rounded-full bg-card border border-border transition-transform ${open ? "rotate-180" : ""}`}>
-            <ChevronDown className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-semibold tracking-tight truncate flex items-center gap-2">
-              {cat.name}
-              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/15 text-warning">Pausada</span>}
-              {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
-            </h2>
-            <p className="text-xs text-muted-foreground">{items.length} item(ns)</p>
+          onClick={() => !forceOpen && setOpenLocal(o => !o)}
+          className="flex-1 flex items-center gap-2 text-left min-w-0">
+          <Pencil className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <h2 className="font-semibold tracking-tight truncate underline-offset-2 underline decoration-foreground/30">
+            {cat.name}
+          </h2>
+          <span className="text-xs text-muted-foreground shrink-0">({items.length} {items.length === 1 ? "item" : "itens"})</span>
+          {cat.is_paused && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning shrink-0">Pausada</span>}
+          {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary shrink-0">Agend.</span>}
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            disabled
+            title="Criar combo (em breve)"
+            className="hidden sm:inline-flex h-9 px-3 rounded-lg bg-card border border-border text-xs font-medium text-muted-foreground opacity-60">
+            Criar combo
+          </button>
+          <button
+            type="button"
+            disabled
+            title="Criar oferta (em breve)"
+            className="hidden sm:inline-flex h-9 px-3 rounded-lg bg-card border border-border text-xs font-medium text-muted-foreground opacity-60">
+            Criar oferta
+          </button>
+          <button
+            onClick={onTogglePause}
+            title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
+            className={`h-9 w-9 grid place-items-center rounded-lg border ${cat.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(o => !o)}
+              title="Mais opções"
+              className="h-9 w-9 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground">
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl bg-card border border-border shadow-lg overflow-hidden">
+                  <button
+                    onClick={() => { setMenuOpen(false); onDelete(); }}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-destructive/10 hover:text-destructive inline-flex items-center gap-2">
+                    <Trash2 className="h-4 w-4" /> Excluir categoria
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-        </button>
-        <button
-          onClick={onTogglePause}
-          title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
-          className={`p-2 rounded-md ${cat.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
-          {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-        </button>
-        <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+          {!forceOpen && (
+            <button
+              type="button"
+              onClick={() => setOpenLocal(o => !o)}
+              title={open ? "Recolher" : "Expandir"}
+              className="h-9 w-9 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground">
+              <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
       </header>
 
       {open && (
-        <div className="px-4 pb-4 space-y-3 border-t border-border/40 pt-4">
+        <div className="px-2 sm:px-3 pb-3 space-y-2 border-t border-border/40 pt-3 bg-background/30">
           <CategorySchedule cat={cat} onSave={onSaveSchedule} />
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {items.map(i => (
               <ItemRow
                 key={i.id}
@@ -501,7 +600,7 @@ function CategoryAccordion({
                 onUploadImg={(f) => onUploadItemImg(i.id, f)}
               />
             ))}
-            <button onClick={onAddItem} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
+            <button onClick={onAddItem} className="w-full h-10 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5 text-sm"><Plus className="h-4 w-4" />Adicionar item</button>
           </div>
         </div>
       )}
@@ -539,6 +638,79 @@ function CategorySchedule({ cat, onSave }: { cat: MenuCategory; onSave: (s: Item
 }
 
 /* ---------- Item: linha read-only + modo de edição ---------- */
+function ItemRowReadOnly({ item, onTogglePause, onEdit, onDelete, hasPromo }: {
+  item: MenuItem;
+  onTogglePause: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  hasPromo: boolean;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const displayPrice = hasPromo ? Number(item.promo_price) : Number(item.price);
+  return (
+    <div className={`rounded-xl bg-card border ${item.is_paused ? "border-warning/40" : "border-border"} overflow-hidden`}>
+      <div className="flex items-center gap-3 p-2.5">
+        <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-lg bg-secondary overflow-hidden shrink-0 grid place-items-center">
+          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="text-base opacity-30">🍴</span>}
+        </div>
+        <button onClick={onEdit} className="flex-1 min-w-0 text-left">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold text-sm truncate">{item.name || <span className="text-muted-foreground italic font-normal">Sem nome</span>}</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap mt-0.5">
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Oferta Simples</span>
+            {item.is_popular && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Popular</span>}
+            {!item.is_available && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Indisponível</span>}
+            {item.description && <span className="text-xs text-muted-foreground truncate">{item.description}</span>}
+          </div>
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button disabled title="Estoque (em breve)" className="hidden sm:inline-flex h-8 px-2.5 items-center rounded-md bg-background border border-border text-xs text-muted-foreground opacity-60">Estoque</button>
+          <span className="hidden sm:inline-flex h-8 px-2.5 items-center rounded-md bg-background border border-border text-xs font-semibold">
+            {formatBRL(displayPrice || 0)}
+          </span>
+          <button onClick={onEdit} title="Editar preço/oferta" className="h-8 w-8 grid place-items-center rounded-md bg-background border border-border text-muted-foreground hover:text-primary hover:border-primary">
+            <Tag className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={onTogglePause}
+            title={item.is_paused ? "Despausar" : "Pausar"}
+            className={`h-8 w-8 grid place-items-center rounded-md border ${item.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"} bg-background`}>
+            {item.is_paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          </button>
+          <div className="relative">
+            <button onClick={() => setMenuOpen(o => !o)} title="Mais opções" className="h-8 w-8 grid place-items-center rounded-md bg-background border border-border text-muted-foreground hover:text-foreground">
+              <MoreVertical className="h-3.5 w-3.5" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-20 w-44 rounded-xl bg-card border border-border shadow-lg overflow-hidden">
+                  <button onClick={() => { setMenuOpen(false); onEdit(); }} className="w-full text-left px-3 py-2 text-sm hover:bg-accent inline-flex items-center gap-2">
+                    <Pencil className="h-3.5 w-3.5" /> Editar item
+                  </button>
+                  <button onClick={() => { setMenuOpen(false); onDelete(); }} className="w-full text-left px-3 py-2 text-sm hover:bg-destructive/10 hover:text-destructive inline-flex items-center gap-2">
+                    <Trash2 className="h-3.5 w-3.5" /> Excluir
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      {item.schedule?.enabled && (
+        <button onClick={onEdit} className="w-full px-3 py-1.5 bg-background/50 border-t border-border/40 flex items-center justify-between text-left">
+          <span className="text-xs text-primary inline-flex items-center gap-1.5">
+            <Calendar className="h-3 w-3" />
+            Item disponível em período específico
+          </span>
+          <ChevronDown className="h-3 w-3 text-muted-foreground -rotate-90" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ItemRow({
   storeId, item, onChange, onSave, onDelete, onTogglePause, onUploadImg,
 }: {
@@ -573,38 +745,15 @@ function ItemRow({
   };
 
   if (!editing) {
+    const hasPromo = item.promo_price && Number(item.promo_price) > 0;
     return (
-      <div className={`flex items-center gap-3 rounded-xl bg-card border p-3 ${item.is_paused ? "border-warning/40" : "border-border"}`}>
-        <div className="h-12 w-12 rounded-lg bg-secondary overflow-hidden shrink-0 grid place-items-center">
-          {item.image_url ? <img src={item.image_url} alt="" className="h-full w-full object-cover" /> : <span className="text-xl opacity-30">🍴</span>}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-medium truncate">{item.name || <span className="text-muted-foreground italic">Sem nome</span>}</p>
-            {item.is_popular && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Popular</span>}
-            {item.is_paused && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning">⏸ Pausado</span>}
-            {!item.is_available && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Indisponível</span>}
-            {item.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
-            <span className="font-semibold text-foreground">{formatBRL(Number(item.price) || 0)}</span>
-            {item.promo_price && Number(item.promo_price) > 0 && <span className="text-warning">Promo {formatBRL(Number(item.promo_price))}</span>}
-          </p>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={onTogglePause}
-            title={item.is_paused ? "Despausar" : "Pausar"}
-            className={`h-9 w-9 grid place-items-center rounded-lg border ${item.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"}`}>
-            {item.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={startEdit}
-            className="h-9 px-3 rounded-lg bg-gradient-primary text-primary-foreground text-sm font-medium inline-flex items-center gap-1.5">
-            <Pencil className="h-3.5 w-3.5" /> Editar
-          </button>
-        </div>
-      </div>
+      <ItemRowReadOnly
+        item={item}
+        onTogglePause={onTogglePause}
+        onEdit={startEdit}
+        onDelete={onDelete}
+        hasPromo={!!hasPromo}
+      />
     );
   }
 

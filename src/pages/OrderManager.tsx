@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
-  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer,
+  Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer, Settings, MapPin,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,10 @@ import type { Order, OrderItemRow, OrderStatus, Store } from "@/types/store";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/types/store";
 import { toast } from "sonner";
 import { printOrder } from "@/lib/printReceipt";
+import { useNotificationSettings } from "@/hooks/useNotificationSettings";
+import { useStoreChatNotifications } from "@/hooks/useStoreChatNotifications";
+import { loopSound, playSound, primeAudio } from "@/lib/notificationSounds";
+import SoundSettingsDialog from "@/components/store/SoundSettingsDialog";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
@@ -21,61 +25,6 @@ const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
 
-/** Beep com controle de loop e duração. */
-function useBeeper() {
-  const ctxRef = useRef<AudioContext | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-
-  const ensureCtx = () => {
-    if (!ctxRef.current) ctxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-    if (ctxRef.current.state === "suspended") ctxRef.current.resume().catch(() => {});
-    return ctxRef.current!;
-  };
-
-  const playOnce = (ctx: AudioContext, t0: number) => {
-    const seq = [880, 1175, 1480];
-    seq.forEach((freq, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = "sine"; o.frequency.value = freq;
-      o.connect(g); g.connect(ctx.destination);
-      const t = t0 + i * 0.18;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.3, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      o.start(t); o.stop(t + 0.2);
-    });
-    return 0.18 * 3 + 0.2;
-  };
-
-  /** Toca em loop até `stop()` ser chamado. */
-  const startLoop = () => {
-    stop();
-    const ctx = ensureCtx();
-    let stopped = false;
-    const tick = () => {
-      if (stopped) return;
-      const dur = playOnce(ctx, ctx.currentTime + 0.02);
-      // próximo beep ~1.4s depois pra dar urgência mas não enlouquecer
-      const ms = Math.max(900, dur * 1000 + 400);
-      timer = window.setTimeout(tick, ms);
-    };
-    let timer = window.setTimeout(tick, 0);
-    stopRef.current = () => { stopped = true; clearTimeout(timer); };
-  };
-
-  /** Toca por aproximadamente `ms` milissegundos e para. */
-  const playFor = (ms: number) => {
-    startLoop();
-    window.setTimeout(() => stop(), ms);
-  };
-
-  const stop = () => { stopRef.current?.(); stopRef.current = null; };
-
-  useEffect(() => () => stop(), []);
-  return { startLoop, playFor, stop, ensureCtx };
-}
-
 export default function OrderManager() {
   const { id } = useParams();
   const { user, loading: lauth } = useAuth();
@@ -83,12 +32,39 @@ export default function OrderManager() {
   const [denied, setDenied] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [soundOn, setSoundOn] = useState(true);
   const [pushOn, setPushOn] = useState(false);
-  const beeper = useBeeper();
+  const [soundDialogOpen, setSoundDialogOpen] = useState(false);
+  const { settings, update: updateSettings } = useNotificationSettings();
+  const stopLoopRef = useRef<(() => void) | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   const { orders } = useStoreOrders(id);
+
+  // Notificações de mensagens novas do cliente
+  const { unread, markRead } = useStoreChatNotifications({
+    storeId: id,
+    onNewMessage: (m) => {
+      const order = orders.find(o => o.id === m.order_id);
+      const who = order?.customer_name ?? "Cliente";
+      const code = order?.code ? ` #${order.code}` : "";
+
+      // Som
+      if (settings.enabled) {
+        try { playSound(settings.messageSound, settings.volume); } catch {}
+      }
+      // Toast visual
+      toast.message(`💬 Nova mensagem de ${who}${code}`, {
+        description: m.content.length > 80 ? m.content.slice(0, 80) + "…" : m.content,
+      });
+      // Web Notification
+      if (pushOn && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+        try {
+          const n = new Notification(`💬 ${who}${code}`, { body: m.content, tag: `msg-${m.order_id}` });
+          n.onclick = () => { window.focus(); n.close(); };
+        } catch {}
+      }
+    },
+  });
 
   // load store
   useEffect(() => {
@@ -138,8 +114,10 @@ export default function OrderManager() {
     }
 
     if (store?.auto_accept) {
-      // Auto-aceite: SEMPRE toca 7s pra avisar a equipe, mesmo já aceito.
-      if (soundOn) beeper.playFor(7000);
+      // Auto-aceite: avisa a equipe com som único (não em loop).
+      if (settings.enabled) {
+        try { playSound(settings.orderSound, settings.volume); } catch {}
+      }
       // Garante status = accepted (caso ainda esteja pending por qq motivo)
       newCustomerOrders.forEach(async o => {
         if (o.status === "pending") {
@@ -156,17 +134,20 @@ export default function OrderManager() {
 
   // Loop sonoro enquanto houver pending (e som ligado e sem auto-aceite)
   useEffect(() => {
-    if (!soundOn) { beeper.stop(); return; }
-    if (store?.auto_accept) return; // auto-aceite usa playFor
-    if (hasPending) beeper.startLoop();
-    else beeper.stop();
-    return () => beeper.stop();
-  }, [hasPending, soundOn, store?.auto_accept]); // eslint-disable-line
+    const stop = () => { stopLoopRef.current?.(); stopLoopRef.current = null; };
+    if (!settings.enabled) { stop(); return; }
+    if (store?.auto_accept) { stop(); return; }
+    if (hasPending) {
+      stop();
+      stopLoopRef.current = loopSound(settings.orderSound, settings.volume);
+    } else stop();
+    return stop;
+  }, [hasPending, settings.enabled, settings.orderSound, settings.volume, store?.auto_accept]);
 
   const enablePush = async () => {
     if (!("Notification" in window)) { toast.error("Navegador não suporta notificações"); return; }
     // destrava o AudioContext no mesmo gesto
-    beeper.ensureCtx();
+    primeAudio();
     const perm = await Notification.requestPermission();
     if (perm === "granted") {
       setPushOn(true);
@@ -236,27 +217,38 @@ export default function OrderManager() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setSoundOn(!soundOn)} className={`inline-flex items-center gap-2 h-10 px-4 rounded-full border text-sm ${soundOn ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
-              {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />} Som
+            <button
+              onClick={() => updateSettings({ enabled: !settings.enabled })}
+              title={settings.enabled ? "Silenciar" : "Ativar som"}
+              className={`inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full border text-sm ${settings.enabled ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
+              {settings.enabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              <span className="hidden sm:inline">Som</span>
+            </button>
+            <button
+              onClick={() => { primeAudio(); setSoundDialogOpen(true); }}
+              title="Configurar sons"
+              className="inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
+              <Settings className="h-4 w-4" />
+              <span className="hidden sm:inline">Configurar som</span>
             </button>
             {pushOn ? (
-              <span className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-success/60 text-success text-sm">
-                <Bell className="h-4 w-4" /> Notificações ativas
+              <span className="inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full border border-success/60 text-success text-sm">
+                <Bell className="h-4 w-4" /><span className="hidden sm:inline">Notificações ativas</span>
               </span>
             ) : (
-              <button onClick={enablePush} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
-                <BellOff className="h-4 w-4" /> Ativar notificação
+              <button onClick={enablePush} className="inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
+                <BellOff className="h-4 w-4" /><span className="hidden sm:inline">Ativar notificação</span>
               </button>
             )}
-            <button onClick={toggleAutoAccept} className={`inline-flex items-center gap-2 h-10 px-4 rounded-full border text-sm ${store.auto_accept ? "border-primary bg-primary/10 text-primary" : "border-border"}`}>
-              <Zap className="h-4 w-4" /> Auto-aceitar {store.auto_accept ? "ON" : "OFF"}
+            <button onClick={toggleAutoAccept} className={`inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full border text-sm ${store.auto_accept ? "border-primary bg-primary/10 text-primary" : "border-border"}`}>
+              <Zap className="h-4 w-4" /><span className="hidden sm:inline">Auto-aceitar {store.auto_accept ? "ON" : "OFF"}</span>
             </button>
-            <Link to={`/painel/loja/${store.id}/relatorios`} className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
+            <Link to={`/painel/loja/${store.id}/relatorios`} className="inline-flex items-center gap-2 h-10 px-3 sm:px-4 rounded-full bg-card border border-border text-sm hover:border-primary/60">
               Relatórios
             </Link>
           </div>
         </div>
-        {hasPending && soundOn && !store.auto_accept && (
+        {hasPending && settings.enabled && !store.auto_accept && (
           <div className="bg-warning/10 border-t border-warning/30 px-4 py-2 text-center text-xs text-warning font-medium animate-pulse">
             🔔 Pedido(s) aguardando — aceite ou recuse para parar o som
           </div>
@@ -276,26 +268,40 @@ export default function OrderManager() {
                   <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
-                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} />
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} />
                 ))}
               </div>
             </div>
           ))}
         </div>
       </main>
+
+      <SoundSettingsDialog
+        open={soundDialogOpen}
+        onClose={() => setSoundDialogOpen(false)}
+        settings={settings}
+        update={updateSettings}
+      />
     </div>
   );
 }
 
-function OrderCard({ order, onStatus, onPrint }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void }) {
+function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
   const isPending = order.status === "pending";
+  const handleOpen = () => { setOpen(true); onOpen(); };
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
-        className={`w-full text-left rounded-2xl bg-background border p-3 transition group ${isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot" : "border-border hover:border-primary/50"}`}
+        onClick={handleOpen}
+        className={`relative w-full text-left rounded-2xl bg-background border p-3 transition group ${isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot" : "border-border hover:border-primary/50"}`}
       >
+        {unreadMessages > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-primary text-primary-foreground text-[11px] font-bold shadow-glow">
+            <MessageSquare className="h-3 w-3" />
+            {unreadMessages}
+          </span>
+        )}
         <div className="flex items-center justify-between">
           <span className="font-mono font-semibold text-primary">#{order.code}</span>
           <span className="flex items-center gap-1.5">
@@ -356,6 +362,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
   const { user } = useAuth();
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [confirm, setConfirm] = useState<null | { kind: "cancel" | "reject" | "back"; payload?: any }>(null);
+  const [showMap, setShowMap] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -412,7 +419,31 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
           )}
 
           <section>
-            <AddressMap address={order.delivery_address} complement={order.delivery_complement} />
+            {!showMap ? (
+              <button
+                type="button"
+                onClick={() => setShowMap(true)}
+                className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-2xl bg-background border border-border hover:border-primary hover:text-primary text-sm font-medium">
+                <MapPin className="h-4 w-4" /> Ver mapa do endereço
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowMap(false)}
+                    className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+                    <X className="h-3 w-3" /> Esconder mapa
+                  </button>
+                </div>
+                <AddressMap
+                  address={order.delivery_address}
+                  complement={order.delivery_complement}
+                  lat={order.geocode_lat ?? null}
+                  lng={order.geocode_lng ?? null}
+                />
+              </div>
+            )}
           </section>
 
           <section>

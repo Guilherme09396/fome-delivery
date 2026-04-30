@@ -44,6 +44,8 @@ export default function Cart() {
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
   const [resolvingZone, setResolvingZone] = useState(false);
+  /** Coordenadas exatas do endereço, calculadas no checkout. Salvas junto do pedido. */
+  const [customerGeo, setCustomerGeo] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
@@ -69,26 +71,40 @@ export default function Cart() {
     })();
   }, [store]);
 
-  // Calcula automaticamente a taxa quando endereço muda (debounced)
+  // Calcula automaticamente a taxa quando endereço muda (debounced).
+  // Sempre tenta geocodar (mesmo no modo "fixed") para salvar a localização exata no pedido.
   useEffect(() => {
-    if (!store || store.delivery_mode !== "zones") return;
-    if (!store.geocode_lat || !store.geocode_lng) {
+    if (!store) return;
+    const isZones = store.delivery_mode === "zones";
+    if (isZones && (!store.geocode_lat || !store.geocode_lng)) {
       setZoneError("A loja ainda não configurou a localização. Avise o atendente.");
       return;
     }
-    if (address.trim().length < 8) { setZoneFee(null); setDistanceKm(null); setZoneError(null); return; }
+    if (address.trim().length < 8) {
+      setZoneFee(null); setDistanceKm(null); setZoneError(null); setCustomerGeo(null);
+      return;
+    }
     setResolvingZone(true);
     const handle = setTimeout(async () => {
       try {
         const point = await geocodeAddress(address);
-        if (!point) { setZoneError("Endereço não encontrado. Inclua rua, número, bairro e cidade."); setZoneFee(null); setDistanceKm(null); return; }
+        if (!point) {
+          setCustomerGeo(null);
+          if (isZones) {
+            setZoneError("Endereço não encontrado. Inclua rua, número, bairro e cidade.");
+            setZoneFee(null); setDistanceKm(null);
+          }
+          return;
+        }
+        setCustomerGeo(point);
+        if (!isZones) { setZoneError(null); return; }
         const dist = haversineKm({ lat: store.geocode_lat!, lng: store.geocode_lng! }, point);
         setDistanceKm(dist);
         const r = pickZone(zones, dist);
         if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); }
         else { setZoneFee(Number(r.zone.fee)); setZoneError(null); }
       } catch {
-        setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
+        if (isZones) setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
       } finally {
         setResolvingZone(false);
       }
@@ -194,6 +210,8 @@ export default function Cart() {
       _estimated_minutes: store.default_prep_minutes ?? 30,
       _auto_accept: !!store.auto_accept,
       _items: itemsPayload as any,
+      _geocode_lat: customerGeo?.lat ?? null,
+      _geocode_lng: customerGeo?.lng ?? null,
     });
 
     const created = Array.isArray(data) ? data[0] : (data as any);
