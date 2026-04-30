@@ -495,13 +495,14 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
 
 /* ---------- Categoria colapsável ---------- */
 function CategoryAccordion({
-  cat, items, storeId,
+  cat, items, storeId, forceOpen,
   onTogglePause, onDelete, onSaveSchedule,
   onItemChange, onSaveItem, onDeleteItem, onTogglePauseItem, onUploadItemImg, onAddItem,
 }: {
   cat: MenuCategory;
   items: MenuItem[];
   storeId: string;
+  forceOpen?: boolean;
   onTogglePause: () => void;
   onDelete: () => void;
   onSaveSchedule: (s: ItemSchedule) => void;
@@ -512,39 +513,81 @@ function CategoryAccordion({
   onUploadItemImg: (id: string, f: File) => void;
   onAddItem: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openLocal, setOpenLocal] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const open = forceOpen ?? openLocal;
   return (
-    <section className="rounded-3xl bg-gradient-card border border-border overflow-hidden">
-      <header className="flex items-center gap-2 p-4">
+    <section className="rounded-2xl bg-card/40 border border-border overflow-hidden">
+      <header className="flex items-center gap-2 px-3 sm:px-4 py-2.5">
         <button
           type="button"
-          onClick={() => setOpen(o => !o)}
-          className="flex-1 flex items-center gap-3 text-left min-w-0">
-          <span className={`grid h-8 w-8 place-items-center rounded-full bg-card border border-border transition-transform ${open ? "rotate-180" : ""}`}>
-            <ChevronDown className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-semibold tracking-tight truncate flex items-center gap-2">
-              {cat.name}
-              {cat.is_paused && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning/15 text-warning">Pausada</span>}
-              {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-primary/15 text-primary">Agend.</span>}
-            </h2>
-            <p className="text-xs text-muted-foreground">{items.length} item(ns)</p>
+          onClick={() => !forceOpen && setOpenLocal(o => !o)}
+          className="flex-1 flex items-center gap-2 text-left min-w-0">
+          <Pencil className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <h2 className="font-semibold tracking-tight truncate underline-offset-2 underline decoration-foreground/30">
+            {cat.name}
+          </h2>
+          <span className="text-xs text-muted-foreground shrink-0">({items.length} {items.length === 1 ? "item" : "itens"})</span>
+          {cat.is_paused && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning shrink-0">Pausada</span>}
+          {cat.schedule?.enabled && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary shrink-0">Agend.</span>}
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            disabled
+            title="Criar combo (em breve)"
+            className="hidden sm:inline-flex h-9 px-3 rounded-lg bg-card border border-border text-xs font-medium text-muted-foreground opacity-60">
+            Criar combo
+          </button>
+          <button
+            type="button"
+            disabled
+            title="Criar oferta (em breve)"
+            className="hidden sm:inline-flex h-9 px-3 rounded-lg bg-card border border-border text-xs font-medium text-muted-foreground opacity-60">
+            Criar oferta
+          </button>
+          <button
+            onClick={onTogglePause}
+            title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
+            className={`h-9 w-9 grid place-items-center rounded-lg border ${cat.is_paused ? "border-warning text-warning" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(o => !o)}
+              title="Mais opções"
+              className="h-9 w-9 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground">
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl bg-card border border-border shadow-lg overflow-hidden">
+                  <button
+                    onClick={() => { setMenuOpen(false); onDelete(); }}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-destructive/10 hover:text-destructive inline-flex items-center gap-2">
+                    <Trash2 className="h-4 w-4" /> Excluir categoria
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-        </button>
-        <button
-          onClick={onTogglePause}
-          title={cat.is_paused ? "Despausar categoria" : "Pausar categoria"}
-          className={`p-2 rounded-md ${cat.is_paused ? "text-warning" : "text-muted-foreground"} hover:text-primary`}>
-          {cat.is_paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-        </button>
-        <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-2"><Trash2 className="h-4 w-4" /></button>
+          {!forceOpen && (
+            <button
+              type="button"
+              onClick={() => setOpenLocal(o => !o)}
+              title={open ? "Recolher" : "Expandir"}
+              className="h-9 w-9 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground">
+              <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
       </header>
 
       {open && (
-        <div className="px-4 pb-4 space-y-3 border-t border-border/40 pt-4">
+        <div className="px-2 sm:px-3 pb-3 space-y-2 border-t border-border/40 pt-3 bg-background/30">
           <CategorySchedule cat={cat} onSave={onSaveSchedule} />
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {items.map(i => (
               <ItemRow
                 key={i.id}
@@ -557,7 +600,7 @@ function CategoryAccordion({
                 onUploadImg={(f) => onUploadItemImg(i.id, f)}
               />
             ))}
-            <button onClick={onAddItem} className="w-full h-11 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5"><Plus className="h-4 w-4" />Adicionar item</button>
+            <button onClick={onAddItem} className="w-full h-10 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5 text-sm"><Plus className="h-4 w-4" />Adicionar item</button>
           </div>
         </div>
       )}
