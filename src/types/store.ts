@@ -188,6 +188,8 @@ export type Order = {
   distance_km?: number | null;
   geocode_lat?: number | null;
   geocode_lng?: number | null;
+  /** "rooftop" | "street" | "centroid" — preenchido quando o cliente faz busca por CEP. */
+  geocode_accuracy?: string | null;
 };
 
 export type OrderItemRow = {
