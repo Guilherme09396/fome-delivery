@@ -316,27 +316,27 @@ export default function Cart() {
 
         <section className="rounded-2xl bg-card border border-border p-4 space-y-3">
           <h3 className="text-sm font-semibold flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" />Endereço de entrega</h3>
-          <div className="grid grid-cols-[1fr_120px_auto] gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-[1fr_120px_auto] gap-2">
             <input
               value={cep}
               onChange={e => setCep(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookupCep(); } }}
               placeholder="CEP (opcional, agiliza a busca)"
               inputMode="numeric"
-              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+              className="col-span-2 sm:col-span-1 h-12 rounded-xl bg-background border border-border px-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/60"
             />
             <input
               value={number}
               onChange={e => setNumber(e.target.value)}
               placeholder="Número"
               inputMode="numeric"
-              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+              className="h-12 rounded-xl bg-background border border-border px-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/60"
             />
             <button
               type="button"
               onClick={lookupCep}
               disabled={cepLoading}
-              className="h-12 px-4 rounded-xl bg-gradient-primary text-primary-foreground font-medium inline-flex items-center gap-1.5 shadow-glow disabled:opacity-60"
+              className="h-12 px-4 rounded-xl bg-gradient-primary text-primary-foreground font-medium inline-flex items-center justify-center gap-1.5 shadow-glow disabled:opacity-60"
             >
               <Search className="h-4 w-4" />
               {cepLoading ? "..." : "Buscar"}
