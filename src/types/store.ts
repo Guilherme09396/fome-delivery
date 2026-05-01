@@ -189,7 +189,6 @@ export type Order = {
   geocode_lat?: number | null;
   geocode_lng?: number | null;
 };
-// Order.geocode_accuracy é opcional (vem do banco quando disponível).
 
 export type OrderItemRow = {
   id: string;
