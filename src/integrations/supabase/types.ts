@@ -211,6 +211,42 @@ export type Database = {
           },
         ]
       }
+      modifier_group_templates: {
+        Row: {
+          created_at: string
+          id: string
+          is_required: boolean
+          max_select: number
+          min_select: number
+          name: string
+          position: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          max_select?: number
+          min_select?: number
+          name: string
+          position?: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          max_select?: number
+          min_select?: number
+          name?: string
+          position?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       modifier_groups: {
         Row: {
           created_at: string
@@ -222,6 +258,7 @@ export type Database = {
           name: string
           position: number
           store_id: string
+          template_id: string | null
           updated_at: string
         }
         Insert: {
@@ -234,6 +271,7 @@ export type Database = {
           name: string
           position?: number
           store_id: string
+          template_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -246,6 +284,7 @@ export type Database = {
           name?: string
           position?: number
           store_id?: string
+          template_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -261,6 +300,47 @@ export type Database = {
             columns: ["store_id"]
             isOneToOne: false
             referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      modifier_templates: {
+        Row: {
+          created_at: string
+          group_template_id: string
+          id: string
+          name: string
+          position: number
+          price_delta: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          group_template_id: string
+          id?: string
+          name: string
+          position?: number
+          price_delta?: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          group_template_id?: string
+          id?: string
+          name?: string
+          position?: number
+          price_delta?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "modifier_templates_group_template_id_fkey"
+            columns: ["group_template_id"]
+            isOneToOne: false
+            referencedRelation: "modifier_group_templates"
             referencedColumns: ["id"]
           },
         ]
@@ -427,6 +507,7 @@ export type Database = {
           discount: number
           distance_km: number | null
           estimated_minutes: number | null
+          geocode_accuracy: string | null
           geocode_lat: number | null
           geocode_lng: number | null
           id: string
@@ -458,6 +539,7 @@ export type Database = {
           discount?: number
           distance_km?: number | null
           estimated_minutes?: number | null
+          geocode_accuracy?: string | null
           geocode_lat?: number | null
           geocode_lng?: number | null
           id?: string
@@ -489,6 +571,7 @@ export type Database = {
           discount?: number
           distance_km?: number | null
           estimated_minutes?: number | null
+          geocode_accuracy?: string | null
           geocode_lat?: number | null
           geocode_lng?: number | null
           id?: string

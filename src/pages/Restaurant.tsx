@@ -8,7 +8,7 @@ import CartBar from "@/components/delivery/CartBar";
 import { formatBRL, effectivePrice, type MenuItem } from "@/types/store";
 import { isHiddenForCustomer } from "@/lib/menuRules";
 import ItemModifiersDialog from "@/components/delivery/ItemModifiersDialog";
-import StoreReviews from "@/components/delivery/StoreReviews";
+import StoreReviewsDialog from "@/components/delivery/StoreReviewsDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -20,6 +20,7 @@ export default function RestaurantPage() {
   const nav = useNavigate();
   const [openItem, setOpenItem] = useState<MenuItem | null>(null);
   const [ratingSummary, setRatingSummary] = useState<{ average: number; total: number } | null>(null);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
 
   useEffect(() => {
     if (store) applyStoreTheme(store);
@@ -95,11 +96,15 @@ export default function RestaurantPage() {
               {ratingSummary && ratingSummary.total > 0 && (
                 <>
                   <span className="text-muted-foreground">•</span>
-                  <span className="inline-flex items-center gap-1.5 text-warning font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setReviewsOpen(true)}
+                    aria-label={`Ver avaliações: ${ratingSummary.average.toFixed(1)} estrelas`}
+                    className="inline-flex items-center gap-1.5 text-warning font-medium hover:opacity-80 underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-warning/60 rounded">
                     <Star className="h-4 w-4 fill-warning" />
                     {ratingSummary.average.toFixed(1)}
                     <span className="text-muted-foreground font-normal">({ratingSummary.total})</span>
-                  </span>
+                  </button>
                 </>
               )}
             </div>
@@ -165,12 +170,6 @@ export default function RestaurantPage() {
           </section>
         ))}
 
-        {store && (
-          <section className="pt-4">
-            <h2 className="text-xl font-semibold tracking-tight mb-4">Avaliações</h2>
-            <StoreReviews storeId={store.id} />
-          </section>
-        )}
       </div>
 
       <CartBar />
@@ -190,6 +189,15 @@ export default function RestaurantPage() {
           setOpenItem(null);
         }}
       />
+
+      {store && (
+        <StoreReviewsDialog
+          open={reviewsOpen}
+          onClose={() => setReviewsOpen(false)}
+          storeId={store.id}
+          storeName={store.name}
+        />
+      )}
     </div>
   );
 }

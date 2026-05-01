@@ -5,6 +5,8 @@
  * ────────────────────────────────────────────────────────────────────────── */
 
 export type GeoPoint = { lat: number; lng: number };
+export type GeoAccuracy = "rooftop" | "street" | "centroid";
+export type GeoResult = { point: GeoPoint; accuracy: GeoAccuracy };
 
 const CACHE_KEY = "fome:geo:cache";
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
@@ -103,6 +105,67 @@ export function haversineKm(a: GeoPoint, b: GeoPoint): number {
   const lat2 = toRad(b.lat);
   const h = Math.sin(dLat / 2) ** 2 + Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
   return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Geocoding "estruturado" usando os campos do ViaCEP — muito mais preciso que
+ *  string livre. Tenta no Nominatim com `street`, `city`, `state`, `country`,
+ *  `postalcode`. Marca a precisão:
+ *   - rooftop: encontrou o número exato
+ *   - street: encontrou a rua (sem número)
+ *   - centroid: caiu pra centro do bairro/cidade
+ *
+ *  Aceita um AbortSignal opcional para cancelar a requisição (ex: timeout).
+ */
+export async function geocodeStructured(parts: {
+  cep?: string | null;
+  street?: string | null;
+  number?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  uf?: string | null;
+}, signal?: AbortSignal): Promise<GeoResult | null> {
+  const { cep, street, number, neighborhood, city, uf } = parts;
+  // 1) Tenta Nominatim estruturado com número (rooftop)
+  if (street && number && city) {
+    const u = new URL(NOMINATIM_URL);
+    u.searchParams.set("format", "json");
+    u.searchParams.set("limit", "1");
+    u.searchParams.set("countrycodes", "br");
+    u.searchParams.set("addressdetails", "1");
+    u.searchParams.set("street", `${number} ${street}`);
+    u.searchParams.set("city", city);
+    if (uf) u.searchParams.set("state", uf);
+    if (cep) u.searchParams.set("postalcode", cep);
+    try {
+      const res = await fetch(u.toString(), { headers: { "Accept": "application/json", "Accept-Language": "pt-BR" }, signal });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length) {
+          const p = { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+          if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+            // Heurística: se o resultado bate com a rua e tem house_number → rooftop
+            const ad = data[0].address ?? {};
+            const matchedHouse = ad.house_number && String(ad.house_number) === String(number);
+            return { point: p, accuracy: matchedHouse ? "rooftop" : "street" };
+          }
+        }
+      }
+    } catch { /* segue */ }
+  }
+
+  // 2) Fallback: rua + bairro + cidade/UF como string livre
+  const composed = [street && number ? `${street}, ${number}` : street, neighborhood, city && uf ? `${city} - ${uf}` : city].filter(Boolean).join(", ");
+  if (composed.length >= 5) {
+    const p = await geocodeAddress(composed);
+    if (p) return { point: p, accuracy: number ? "street" : "centroid" };
+  }
+
+  // 3) Última tentativa: CEP sozinho via Nominatim
+  if (cep) {
+    const p = await fetchNominatim(`${cep}, Brasil`);
+    if (p) return { point: p, accuracy: "centroid" };
+  }
+  return null;
 }
 
 export type DeliveryZone = {

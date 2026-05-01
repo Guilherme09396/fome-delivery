@@ -38,6 +38,9 @@ export type Store = {
   geocode_lng?: number | null;
 };
 
+/** Quão precisa é a localização salva. Adicionado depois — opcional retro-compat. */
+export type GeocodeAccuracy = "rooftop" | "street" | "centroid";
+
 export type MenuCategory = {
   id: string;
   store_id: string;
@@ -81,6 +84,7 @@ export type ModifierGroup = {
   max_select: number;
   is_required: boolean;
   position: number;
+  template_id?: string | null;
 };
 
 export type Modifier = {
@@ -100,6 +104,25 @@ export type SelectedModifier = {
   modifier_id: string;
   name: string;
   price_delta: number;
+};
+
+/** Template reutilizável de grupo de complementos (biblioteca da loja). */
+export type ModifierGroupTemplate = {
+  id: string;
+  store_id: string;
+  name: string;
+  min_select: number;
+  max_select: number;
+  is_required: boolean;
+  position: number;
+};
+export type ModifierTemplate = {
+  id: string;
+  group_template_id: string;
+  store_id: string;
+  name: string;
+  price_delta: number;
+  position: number;
 };
 
 export const emptySchedule = (): ItemSchedule => ({
@@ -165,6 +188,8 @@ export type Order = {
   distance_km?: number | null;
   geocode_lat?: number | null;
   geocode_lng?: number | null;
+  /** "rooftop" | "street" | "centroid" — preenchido quando o cliente faz busca por CEP. */
+  geocode_accuracy?: string | null;
 };
 
 export type OrderItemRow = {

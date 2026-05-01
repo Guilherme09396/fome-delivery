@@ -10,7 +10,7 @@ import { formatBRL, type PaymentMethod, PAYMENT_LABEL } from "@/types/store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { getGuestProfile, saveGuestProfile, pushGuestOrder } from "@/lib/guestProfile";
-import { geocodeAddress, haversineKm, pickZone, type DeliveryZone } from "@/lib/geocoding";
+import { geocodeAddress, geocodeStructured, haversineKm, pickZone, type DeliveryZone, type GeoAccuracy } from "@/lib/geocoding";
 
 const PAY_OPTIONS: { id: PaymentMethod; Icon: any }[] = [
   { id: "pix", Icon: QrCode },
@@ -46,6 +46,12 @@ export default function Cart() {
   const [resolvingZone, setResolvingZone] = useState(false);
   /** Coordenadas exatas do endereço, calculadas no checkout. Salvas junto do pedido. */
   const [customerGeo, setCustomerGeo] = useState<{ lat: number; lng: number } | null>(null);
+  /** Precisão do geocoding ("rooftop" / "street" / "centroid"). Salva no pedido. */
+  const [geoAccuracy, setGeoAccuracy] = useState<GeoAccuracy | null>(null);
+  /** Componentes estruturados do endereço — preenchidos por busca de CEP. */
+  const [addrParts, setAddrParts] = useState<{
+    street: string | null; neighborhood: string | null; city: string | null; uf: string | null;
+  }>({ street: null, neighborhood: null, city: null, uf: null });
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
@@ -81,24 +87,44 @@ export default function Cart() {
       return;
     }
     if (address.trim().length < 8) {
-      setZoneFee(null); setDistanceKm(null); setZoneError(null); setCustomerGeo(null);
+      setZoneFee(null); setDistanceKm(null); setZoneError(null); setCustomerGeo(null); setGeoAccuracy(null);
       return;
     }
     setResolvingZone(true);
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 5000);
     const handle = setTimeout(async () => {
       try {
-        const point = await geocodeAddress(address);
-        if (!point) {
+        // Se temos componentes estruturados (CEP buscado), usa geocoding preciso.
+        let res: { point: { lat: number; lng: number }; accuracy: GeoAccuracy } | null = null;
+        if (addrParts.street && addrParts.city) {
+          res = await geocodeStructured({
+            cep: cep.replace(/\D/g, "") || null,
+            street: addrParts.street,
+            number: number.trim() || null,
+            neighborhood: addrParts.neighborhood,
+            city: addrParts.city,
+            uf: addrParts.uf,
+          }, ctrl.signal);
+        }
+        // Fallback: string livre
+        if (!res) {
+          const p = await geocodeAddress(address);
+          if (p) res = { point: p, accuracy: "street" as GeoAccuracy };
+        }
+        if (!res) {
           setCustomerGeo(null);
+          setGeoAccuracy(null);
           if (isZones) {
             setZoneError("Endereço não encontrado. Inclua rua, número, bairro e cidade.");
             setZoneFee(null); setDistanceKm(null);
           }
           return;
         }
-        setCustomerGeo(point);
+        setCustomerGeo(res.point);
+        setGeoAccuracy(res.accuracy);
         if (!isZones) { setZoneError(null); return; }
-        const dist = haversineKm({ lat: store.geocode_lat!, lng: store.geocode_lng! }, point);
+        const dist = haversineKm({ lat: store.geocode_lat!, lng: store.geocode_lng! }, res.point);
         setDistanceKm(dist);
         const r = pickZone(zones, dist);
         if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); }
@@ -106,11 +132,12 @@ export default function Cart() {
       } catch {
         if (isZones) setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
       } finally {
+        clearTimeout(timeout);
         setResolvingZone(false);
       }
     }, 800);
-    return () => clearTimeout(handle);
-  }, [address, store, zones]);
+    return () => { clearTimeout(handle); clearTimeout(timeout); ctrl.abort(); };
+  }, [address, number, cep, addrParts, store, zones]);
 
   const fee = store?.delivery_mode === "zones"
     ? (zoneFee ?? 0)
@@ -145,6 +172,12 @@ export default function Cart() {
         data.localidade && data.uf ? `${data.localidade} - ${data.uf}` : (data.localidade ?? null),
       ].filter(Boolean);
       setAddress(parts.join(", "));
+      setAddrParts({
+        street: data.logradouro || null,
+        neighborhood: data.bairro || null,
+        city: data.localidade || null,
+        uf: data.uf || null,
+      });
     } catch {
       setCepError("Não foi possível consultar o CEP agora.");
     } finally {
@@ -221,6 +254,11 @@ export default function Cart() {
       return;
     }
 
+    // Salva precisão da localização separadamente (campo opcional do schema).
+    if (geoAccuracy) {
+      await supabase.from("orders").update({ geocode_accuracy: geoAccuracy } as any).eq("id", created.id);
+    }
+
     // Salva no histórico do dispositivo
     pushGuestOrder({ id: created.id, storeSlug: slug ?? "", code: created.code, createdAt: new Date().toISOString() });
 
@@ -278,27 +316,27 @@ export default function Cart() {
 
         <section className="rounded-2xl bg-card border border-border p-4 space-y-3">
           <h3 className="text-sm font-semibold flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" />Endereço de entrega</h3>
-          <div className="grid grid-cols-[1fr_120px_auto] gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-[1fr_120px_auto] gap-2">
             <input
               value={cep}
               onChange={e => setCep(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); lookupCep(); } }}
               placeholder="CEP (opcional, agiliza a busca)"
               inputMode="numeric"
-              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+              className="col-span-2 sm:col-span-1 h-12 rounded-xl bg-background border border-border px-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/60"
             />
             <input
               value={number}
               onChange={e => setNumber(e.target.value)}
               placeholder="Número"
               inputMode="numeric"
-              className="h-12 rounded-xl bg-background border border-border px-4 focus:outline-none focus:ring-2 focus:ring-primary/60"
+              className="h-12 rounded-xl bg-background border border-border px-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/60"
             />
             <button
               type="button"
               onClick={lookupCep}
               disabled={cepLoading}
-              className="h-12 px-4 rounded-xl bg-gradient-primary text-primary-foreground font-medium inline-flex items-center gap-1.5 shadow-glow disabled:opacity-60"
+              className="h-12 px-4 rounded-xl bg-gradient-primary text-primary-foreground font-medium inline-flex items-center justify-center gap-1.5 shadow-glow disabled:opacity-60"
             >
               <Search className="h-4 w-4" />
               {cepLoading ? "..." : "Buscar"}
