@@ -106,6 +106,25 @@ export type SelectedModifier = {
   price_delta: number;
 };
 
+/** Template reutilizável de grupo de complementos (biblioteca da loja). */
+export type ModifierGroupTemplate = {
+  id: string;
+  store_id: string;
+  name: string;
+  min_select: number;
+  max_select: number;
+  is_required: boolean;
+  position: number;
+};
+export type ModifierTemplate = {
+  id: string;
+  group_template_id: string;
+  store_id: string;
+  name: string;
+  price_delta: number;
+  position: number;
+};
+
 export const emptySchedule = (): ItemSchedule => ({
   enabled: false,
   days: {
@@ -170,6 +189,7 @@ export type Order = {
   geocode_lat?: number | null;
   geocode_lng?: number | null;
 };
+// Order.geocode_accuracy é opcional (vem do banco quando disponível).
 
 export type OrderItemRow = {
   id: string;
