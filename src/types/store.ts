@@ -38,6 +38,9 @@ export type Store = {
   geocode_lng?: number | null;
 };
 
+/** Quão precisa é a localização salva. Adicionado depois — opcional retro-compat. */
+export type GeocodeAccuracy = "rooftop" | "street" | "centroid";
+
 export type MenuCategory = {
   id: string;
   store_id: string;
@@ -81,6 +84,7 @@ export type ModifierGroup = {
   max_select: number;
   is_required: boolean;
   position: number;
+  template_id?: string | null;
 };
 
 export type Modifier = {
