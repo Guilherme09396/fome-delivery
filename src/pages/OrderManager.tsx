@@ -441,6 +441,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
                   complement={order.delivery_complement}
                   lat={order.geocode_lat ?? null}
                   lng={order.geocode_lng ?? null}
+                  accuracy={order.geocode_accuracy ?? null}
                 />
               </div>
             )}
