@@ -513,24 +513,11 @@ function CategoryAccordion({
   onUploadItemImg: (id: string, f: File) => void;
   onAddItem: () => void;
 }) {
-  // Expandido por padrão. Estado persistido em localStorage por loja+categoria.
-  // Só guardamos quando o dono COLAPSA — ausência = aberto.
-  const storageKey = `menu-collapsed:${storeId}`;
-  const readCollapsed = (): Record<string, boolean> => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { return {}; }
-  };
-  const [openLocal, setOpenLocal] = useState<boolean>(() => !readCollapsed()[cat.id]);
+  // Sempre abre por padrão ao entrar no cardápio. Só recolhe quando o dono clicar.
+  const [openLocal, setOpenLocal] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const open = forceOpen ? true : openLocal;
-  const toggleOpen = () => {
-    setOpenLocal(prev => {
-      const next = !prev;
-      const map = readCollapsed();
-      if (next) delete map[cat.id]; else map[cat.id] = true;
-      try { localStorage.setItem(storageKey, JSON.stringify(map)); } catch {}
-      return next;
-    });
-  };
+  const toggleOpen = () => setOpenLocal(prev => !prev);
   return (
     <section className="rounded-2xl bg-card/40 border border-border overflow-hidden">
       <header className="flex items-center gap-2 px-3 sm:px-4 py-2.5">
