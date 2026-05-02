@@ -513,15 +513,30 @@ function CategoryAccordion({
   onUploadItemImg: (id: string, f: File) => void;
   onAddItem: () => void;
 }) {
-  const [openLocal, setOpenLocal] = useState(false);
+  // Expandido por padrão. Estado persistido em localStorage por loja+categoria.
+  // Só guardamos quando o dono COLAPSA — ausência = aberto.
+  const storageKey = `menu-collapsed:${storeId}`;
+  const readCollapsed = (): Record<string, boolean> => {
+    try { return JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch { return {}; }
+  };
+  const [openLocal, setOpenLocal] = useState<boolean>(() => !readCollapsed()[cat.id]);
   const [menuOpen, setMenuOpen] = useState(false);
   const open = forceOpen ?? openLocal;
+  const toggleOpen = () => {
+    setOpenLocal(prev => {
+      const next = !prev;
+      const map = readCollapsed();
+      if (next) delete map[cat.id]; else map[cat.id] = true;
+      try { localStorage.setItem(storageKey, JSON.stringify(map)); } catch {}
+      return next;
+    });
+  };
   return (
     <section className="rounded-2xl bg-card/40 border border-border overflow-hidden">
       <header className="flex items-center gap-2 px-3 sm:px-4 py-2.5">
         <button
           type="button"
-          onClick={() => !forceOpen && setOpenLocal(o => !o)}
+          onClick={() => !forceOpen && toggleOpen()}
           className="flex-1 flex items-center gap-2 text-left min-w-0">
           <Pencil className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           <h2 className="font-semibold tracking-tight truncate underline-offset-2 underline decoration-foreground/30">
@@ -575,7 +590,7 @@ function CategoryAccordion({
           {!forceOpen && (
             <button
               type="button"
-              onClick={() => setOpenLocal(o => !o)}
+              onClick={toggleOpen}
               title={open ? "Recolher" : "Expandir"}
               className="h-9 w-9 grid place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground">
               <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />

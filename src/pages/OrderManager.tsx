@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
   Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer, Settings, MapPin,
+  Search, Clock, CreditCard, Crosshair,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +18,7 @@ import { useNotificationSettings } from "@/hooks/useNotificationSettings";
 import { useStoreChatNotifications } from "@/hooks/useStoreChatNotifications";
 import { loopSound, playSound, primeAudio } from "@/lib/notificationSounds";
 import SoundSettingsDialog from "@/components/store/SoundSettingsDialog";
+import { getNeighborhood } from "@/lib/extractNeighborhood";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
@@ -24,6 +26,8 @@ const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["ready","on_the_way"],      title: "Saiu p/ entrega",   tone: "border-blue-500/40" },
   { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
+
+type QuickFilter = "all" | "late" | "pending" | "pix" | "cash" | "card";
 
 export default function OrderManager() {
   const { id } = useParams();
@@ -34,6 +38,8 @@ export default function OrderManager() {
 
   const [pushOn, setPushOn] = useState(false);
   const [soundDialogOpen, setSoundDialogOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const { settings, update: updateSettings } = useNotificationSettings();
   const stopLoopRef = useRef<(() => void) | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -199,11 +205,45 @@ export default function OrderManager() {
 
   // Filtra concluídos para "hoje"
   const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+
+  const norm = (s: string) => (s ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const q = norm(search.trim());
+  const now = Date.now();
+
+  const matchesSearch = (o: Order) => {
+    if (!q) return true;
+    return (
+      norm(o.customer_name).includes(q) ||
+      norm(o.customer_phone).includes(q) ||
+      norm(o.code).includes(q) ||
+      norm(o.delivery_address).includes(q) ||
+      norm(getNeighborhood(o.delivery_address) ?? "").includes(q)
+    );
+  };
+  const matchesQuick = (o: Order) => {
+    switch (quickFilter) {
+      case "all": return true;
+      case "pending": return o.status === "pending";
+      case "late": {
+        // > 30min sem ser entregue/cancelado/recusado
+        if (["delivered","canceled","rejected"].includes(o.status)) return false;
+        return now - new Date(o.created_at).getTime() > 30 * 60 * 1000;
+      }
+      case "pix": return o.payment_method === "pix";
+      case "cash": return o.payment_method === "cash";
+      case "card": return o.payment_method === "card_on_delivery";
+    }
+  };
+
   const filteredByCol = COLUMNS.map(col => {
     let list = orders.filter(o => col.key.includes(o.status));
     if (col.title.startsWith("Concluídos")) list = list.filter(o => new Date(o.created_at) >= todayStart);
+    list = list.filter(o => matchesSearch(o) && matchesQuick(o));
     return list;
   });
+  const totalToday = orders
+    .filter(o => o.status === "delivered" && new Date(o.created_at) >= todayStart)
+    .reduce((sum, o) => sum + Number(o.total ?? 0), 0);
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
@@ -255,17 +295,64 @@ export default function OrderManager() {
         )}
       </header>
 
-      <main className="flex-1 min-h-0 mx-auto w-full max-w-[1400px] px-4 pt-4 pb-4">
+      <div className="shrink-0 mx-auto w-full max-w-[1400px] px-4 pt-3">
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar por nome, telefone, #código ou bairro"
+              className="w-full h-11 pl-9 pr-4 rounded-xl bg-card border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:text-foreground">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0 -mx-1 px-1">
+            {([
+              { id: "all", label: "Todos" },
+              { id: "pending", label: "Sem aceitar" },
+              { id: "late", label: "Atrasados" },
+              { id: "pix", label: "Pix" },
+              { id: "cash", label: "Dinheiro" },
+              { id: "card", label: "Cartão" },
+            ] as { id: QuickFilter; label: string }[]).map(f => (
+              <button
+                key={f.id}
+                onClick={() => setQuickFilter(f.id)}
+                className={`shrink-0 h-9 px-3 rounded-full text-xs font-medium border transition ${
+                  quickFilter === f.id
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground shrink-0 ml-auto pr-1">
+            <span>Hoje:</span>
+            <span className="font-semibold text-foreground">{formatBRL(totalToday)}</span>
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 min-h-0 mx-auto w-full max-w-[1400px] px-4 pt-3 pb-4">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 h-full">
           {COLUMNS.map((col, i) => (
-            <div key={col.title} className={`rounded-3xl bg-card/60 border ${col.tone} p-3 flex flex-col min-h-0`}>
-              <div className="flex items-center justify-between px-2 py-2 shrink-0">
-                <h2 className="font-semibold text-sm">{col.title}</h2>
-                <span className="text-xs text-muted-foreground bg-background/50 rounded-full px-2 py-0.5">{filteredByCol[i].length}</span>
+            <div key={col.title} className={`rounded-3xl bg-card/40 border ${col.tone} backdrop-blur-sm p-3 flex flex-col min-h-0 shadow-sm`}>
+              <div className="flex items-center justify-between px-2 py-2 shrink-0 sticky top-0 bg-card/40 backdrop-blur-sm z-10 rounded-xl">
+                <h2 className="font-semibold text-sm tracking-tight">{col.title}</h2>
+                <span className="text-[11px] font-bold text-foreground bg-background/70 rounded-full px-2 py-0.5">{filteredByCol[i].length}</span>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2 scroll-smooth">
                 {filteredByCol[i].length === 0 && (
-                  <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
+                  <p className="text-center text-xs text-muted-foreground/60 py-8 italic">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
                   <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} />
@@ -288,13 +375,36 @@ export default function OrderManager() {
 
 function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
+  const [, force] = useState(0);
   const isPending = order.status === "pending";
+  const isClosed = ["delivered","canceled","rejected"].includes(order.status);
   const handleOpen = () => { setOpen(true); onOpen(); };
+
+  // Re-renderiza a cada 30s pra atualizar o timer
+  useEffect(() => {
+    if (isClosed) return;
+    const t = setInterval(() => force(n => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [isClosed]);
+
+  const minutesAgo = Math.floor((Date.now() - new Date(order.created_at).getTime()) / 60000);
+  const timerTone = isClosed
+    ? "text-muted-foreground"
+    : minutesAgo < 15 ? "text-success"
+    : minutesAgo < 30 ? "text-warning"
+    : "text-destructive";
+  const isLate = !isClosed && minutesAgo >= 30;
+  const neighborhood = getNeighborhood(order.delivery_address);
+  const acc = order.geocode_accuracy;
   return (
     <>
       <button
         onClick={handleOpen}
-        className={`relative w-full text-left rounded-2xl bg-background border p-3 transition group ${isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot" : "border-border hover:border-primary/50"}`}
+        className={`relative w-full text-left rounded-2xl bg-background/80 backdrop-blur border p-3 transition group hover:shadow-soft ${
+          isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot"
+          : isLate ? "border-destructive/60 ring-1 ring-destructive/20"
+          : "border-border hover:border-primary/50"
+        }`}
       >
         {unreadMessages > 0 && (
           <span className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-primary text-primary-foreground text-[11px] font-bold shadow-glow">
@@ -302,10 +412,15 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
             {unreadMessages}
           </span>
         )}
-        <div className="flex items-center justify-between">
-          <span className="font-mono font-semibold text-primary">#{order.code}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono font-bold text-primary text-base tracking-tight">#{order.code}</span>
           <span className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${timerTone}`}>
+              <Clock className="h-3 w-3" />
+              {isClosed
+                ? new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+                : minutesAgo < 1 ? "agora" : `${minutesAgo}min`}
+            </span>
             <span
               role="button" tabIndex={0}
               onClick={(e) => { e.stopPropagation(); onPrint(); }}
@@ -316,11 +431,35 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
             </span>
           </span>
         </div>
-        <p className="font-medium mt-1 truncate">{order.customer_name}</p>
-        <p className="text-xs text-muted-foreground truncate">{order.delivery_address}</p>
-        <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-muted-foreground">{PAYMENT_LABEL[order.payment_method]}</span>
-          <span className="font-semibold text-sm">{formatBRL(order.total)}</span>
+        <p className="font-medium mt-1.5 truncate text-sm">{order.customer_name}</p>
+        <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
+          <MapPin className="h-3 w-3 shrink-0" />
+          {neighborhood ?? order.delivery_address}
+        </p>
+        <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+          {isLate && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive">Atrasado</span>
+          )}
+          {isPending && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning">Novo</span>
+          )}
+          {!order.geocode_lat && (
+            <span title="Sem coordenadas precisas" className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground inline-flex items-center gap-1">
+              <AlertTriangle className="h-2.5 w-2.5" /> Sem geo
+            </span>
+          )}
+          {acc === "rooftop" && (
+            <span title="Localização precisa" className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-success/15 text-success inline-flex items-center gap-1">
+              <Crosshair className="h-2.5 w-2.5" /> Preciso
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/40">
+          <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+            <CreditCard className="h-3 w-3" />
+            {PAYMENT_LABEL[order.payment_method]}
+          </span>
+          <span className="font-bold text-sm tracking-tight">{formatBRL(order.total)}</span>
         </div>
         <QuickActions order={order} onStatus={onStatus} />
       </button>
@@ -441,6 +580,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
                   complement={order.delivery_complement}
                   lat={order.geocode_lat ?? null}
                   lng={order.geocode_lng ?? null}
+                  accuracy={order.geocode_accuracy ?? null}
                 />
               </div>
             )}
