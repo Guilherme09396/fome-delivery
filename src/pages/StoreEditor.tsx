@@ -521,7 +521,7 @@ function CategoryAccordion({
   };
   const [openLocal, setOpenLocal] = useState<boolean>(() => !readCollapsed()[cat.id]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const open = forceOpen ?? openLocal;
+  const open = forceOpen ? true : openLocal;
   const toggleOpen = () => {
     setOpenLocal(prev => {
       const next = !prev;
