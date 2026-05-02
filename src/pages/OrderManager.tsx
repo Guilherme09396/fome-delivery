@@ -38,6 +38,8 @@ export default function OrderManager() {
 
   const [pushOn, setPushOn] = useState(false);
   const [soundDialogOpen, setSoundDialogOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const { settings, update: updateSettings } = useNotificationSettings();
   const stopLoopRef = useRef<(() => void) | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -203,11 +205,45 @@ export default function OrderManager() {
 
   // Filtra concluídos para "hoje"
   const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+
+  const norm = (s: string) => (s ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const q = norm(search.trim());
+  const now = Date.now();
+
+  const matchesSearch = (o: Order) => {
+    if (!q) return true;
+    return (
+      norm(o.customer_name).includes(q) ||
+      norm(o.customer_phone).includes(q) ||
+      norm(o.code).includes(q) ||
+      norm(o.delivery_address).includes(q) ||
+      norm(getNeighborhood(o.delivery_address) ?? "").includes(q)
+    );
+  };
+  const matchesQuick = (o: Order) => {
+    switch (quickFilter) {
+      case "all": return true;
+      case "pending": return o.status === "pending";
+      case "late": {
+        // > 30min sem ser entregue/cancelado/recusado
+        if (["delivered","canceled","rejected"].includes(o.status)) return false;
+        return now - new Date(o.created_at).getTime() > 30 * 60 * 1000;
+      }
+      case "pix": return o.payment_method === "pix";
+      case "cash": return o.payment_method === "cash";
+      case "card": return o.payment_method === "card_on_delivery";
+    }
+  };
+
   const filteredByCol = COLUMNS.map(col => {
     let list = orders.filter(o => col.key.includes(o.status));
     if (col.title.startsWith("Concluídos")) list = list.filter(o => new Date(o.created_at) >= todayStart);
+    list = list.filter(o => matchesSearch(o) && matchesQuick(o));
     return list;
   });
+  const totalToday = orders
+    .filter(o => o.status === "delivered" && new Date(o.created_at) >= todayStart)
+    .reduce((sum, o) => sum + Number(o.total ?? 0), 0);
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
