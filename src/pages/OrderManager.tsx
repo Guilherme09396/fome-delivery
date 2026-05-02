@@ -375,13 +375,38 @@ export default function OrderManager() {
 
 function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
+  const [, force] = useState(0);
   const isPending = order.status === "pending";
+  const isClosed = ["delivered","canceled","rejected"].includes(order.status);
   const handleOpen = () => { setOpen(true); onOpen(); };
+
+  // Re-renderiza a cada 30s pra atualizar o timer
+  useEffect(() => {
+    if (isClosed) return;
+    const t = setInterval(() => force(n => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [isClosed]);
+
+  const minutesAgo = Math.floor((Date.now() - new Date(order.created_at).getTime()) / 60000);
+  const timerTone = isClosed
+    ? "text-muted-foreground"
+    : minutesAgo < 15 ? "text-success"
+    : minutesAgo < 30 ? "text-warning"
+    : "text-destructive";
+  const isLate = !isClosed && minutesAgo >= 30;
+  const neighborhood = getNeighborhood(order.delivery_address);
+  const acc = order.geocode_accuracy;
+  const itemCount = 0; // placeholder — itens carregados sob demanda no detail
+
   return (
     <>
       <button
         onClick={handleOpen}
-        className={`relative w-full text-left rounded-2xl bg-background border p-3 transition group ${isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot" : "border-border hover:border-primary/50"}`}
+        className={`relative w-full text-left rounded-2xl bg-background/80 backdrop-blur border p-3 transition group hover:shadow-soft ${
+          isPending ? "border-warning/60 ring-1 ring-warning/30 animate-pulse-dot"
+          : isLate ? "border-destructive/60 ring-1 ring-destructive/20"
+          : "border-border hover:border-primary/50"
+        }`}
       >
         {unreadMessages > 0 && (
           <span className="absolute -top-1.5 -right-1.5 z-10 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-primary text-primary-foreground text-[11px] font-bold shadow-glow">
@@ -389,10 +414,15 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
             {unreadMessages}
           </span>
         )}
-        <div className="flex items-center justify-between">
-          <span className="font-mono font-semibold text-primary">#{order.code}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono font-bold text-primary text-base tracking-tight">#{order.code}</span>
           <span className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${timerTone}`}>
+              <Clock className="h-3 w-3" />
+              {isClosed
+                ? new Date(order.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+                : minutesAgo < 1 ? "agora" : `${minutesAgo}min`}
+            </span>
             <span
               role="button" tabIndex={0}
               onClick={(e) => { e.stopPropagation(); onPrint(); }}
@@ -403,11 +433,35 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
             </span>
           </span>
         </div>
-        <p className="font-medium mt-1 truncate">{order.customer_name}</p>
-        <p className="text-xs text-muted-foreground truncate">{order.delivery_address}</p>
-        <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-muted-foreground">{PAYMENT_LABEL[order.payment_method]}</span>
-          <span className="font-semibold text-sm">{formatBRL(order.total)}</span>
+        <p className="font-medium mt-1.5 truncate text-sm">{order.customer_name}</p>
+        <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
+          <MapPin className="h-3 w-3 shrink-0" />
+          {neighborhood ?? order.delivery_address}
+        </p>
+        <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+          {isLate && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive">Atrasado</span>
+          )}
+          {isPending && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-warning/15 text-warning">Novo</span>
+          )}
+          {!order.geocode_lat && (
+            <span title="Sem coordenadas precisas" className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground inline-flex items-center gap-1">
+              <AlertTriangle className="h-2.5 w-2.5" /> Sem geo
+            </span>
+          )}
+          {acc === "rooftop" && (
+            <span title="Localização precisa" className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-success/15 text-success inline-flex items-center gap-1">
+              <Crosshair className="h-2.5 w-2.5" /> Preciso
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/40">
+          <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+            <CreditCard className="h-3 w-3" />
+            {PAYMENT_LABEL[order.payment_method]}
+          </span>
+          <span className="font-bold text-sm tracking-tight">{formatBRL(order.total)}</span>
         </div>
         <QuickActions order={order} onStatus={onStatus} />
       </button>
