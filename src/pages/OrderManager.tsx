@@ -18,7 +18,7 @@ import { useNotificationSettings } from "@/hooks/useNotificationSettings";
 import { useStoreChatNotifications } from "@/hooks/useStoreChatNotifications";
 import { loopSound, playSound, primeAudio } from "@/lib/notificationSounds";
 import SoundSettingsDialog from "@/components/store/SoundSettingsDialog";
-import { extractNeighborhood } from "@/lib/extractNeighborhood";
+import { getNeighborhood } from "@/lib/extractNeighborhood";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
