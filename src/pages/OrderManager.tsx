@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
   Volume2, VolumeX, Zap, MessageSquare, AlertTriangle, Printer, Settings, MapPin,
+  Search, Clock, CreditCard, Crosshair,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +18,7 @@ import { useNotificationSettings } from "@/hooks/useNotificationSettings";
 import { useStoreChatNotifications } from "@/hooks/useStoreChatNotifications";
 import { loopSound, playSound, primeAudio } from "@/lib/notificationSounds";
 import SoundSettingsDialog from "@/components/store/SoundSettingsDialog";
+import { extractNeighborhood } from "@/lib/extractNeighborhood";
 
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
@@ -24,6 +26,8 @@ const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["ready","on_the_way"],      title: "Saiu p/ entrega",   tone: "border-blue-500/40" },
   { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
+
+type QuickFilter = "all" | "late" | "pending" | "pix" | "cash" | "card";
 
 export default function OrderManager() {
   const { id } = useParams();
