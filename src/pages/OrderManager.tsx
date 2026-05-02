@@ -295,17 +295,64 @@ export default function OrderManager() {
         )}
       </header>
 
-      <main className="flex-1 min-h-0 mx-auto w-full max-w-[1400px] px-4 pt-4 pb-4">
+      <div className="shrink-0 mx-auto w-full max-w-[1400px] px-4 pt-3">
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar por nome, telefone, #código ou bairro"
+              className="w-full h-11 pl-9 pr-4 rounded-xl bg-card border border-border text-sm focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:text-foreground">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0 -mx-1 px-1">
+            {([
+              { id: "all", label: "Todos" },
+              { id: "pending", label: "Sem aceitar" },
+              { id: "late", label: "Atrasados" },
+              { id: "pix", label: "Pix" },
+              { id: "cash", label: "Dinheiro" },
+              { id: "card", label: "Cartão" },
+            ] as { id: QuickFilter; label: string }[]).map(f => (
+              <button
+                key={f.id}
+                onClick={() => setQuickFilter(f.id)}
+                className={`shrink-0 h-9 px-3 rounded-full text-xs font-medium border transition ${
+                  quickFilter === f.id
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground shrink-0 ml-auto pr-1">
+            <span>Hoje:</span>
+            <span className="font-semibold text-foreground">{formatBRL(totalToday)}</span>
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 min-h-0 mx-auto w-full max-w-[1400px] px-4 pt-3 pb-4">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 h-full">
           {COLUMNS.map((col, i) => (
-            <div key={col.title} className={`rounded-3xl bg-card/60 border ${col.tone} p-3 flex flex-col min-h-0`}>
-              <div className="flex items-center justify-between px-2 py-2 shrink-0">
-                <h2 className="font-semibold text-sm">{col.title}</h2>
-                <span className="text-xs text-muted-foreground bg-background/50 rounded-full px-2 py-0.5">{filteredByCol[i].length}</span>
+            <div key={col.title} className={`rounded-3xl bg-card/40 border ${col.tone} backdrop-blur-sm p-3 flex flex-col min-h-0 shadow-sm`}>
+              <div className="flex items-center justify-between px-2 py-2 shrink-0 sticky top-0 bg-card/40 backdrop-blur-sm z-10 rounded-xl">
+                <h2 className="font-semibold text-sm tracking-tight">{col.title}</h2>
+                <span className="text-[11px] font-bold text-foreground bg-background/70 rounded-full px-2 py-0.5">{filteredByCol[i].length}</span>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2 scroll-smooth">
                 {filteredByCol[i].length === 0 && (
-                  <p className="text-center text-xs text-muted-foreground py-8">— vazio —</p>
+                  <p className="text-center text-xs text-muted-foreground/60 py-8 italic">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
                   <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} />
