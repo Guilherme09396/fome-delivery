@@ -396,8 +396,6 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
   const isLate = !isClosed && minutesAgo >= 30;
   const neighborhood = getNeighborhood(order.delivery_address);
   const acc = order.geocode_accuracy;
-  const itemCount = 0; // placeholder — itens carregados sob demanda no detail
-
   return (
     <>
       <button
