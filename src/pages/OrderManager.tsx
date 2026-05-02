@@ -522,9 +522,9 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm grid place-items-center p-4 animate-fade-in" onClick={onClose}>
-      <div className="bg-card border border-border rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="sticky top-0 bg-card border-b border-border px-5 py-3 flex items-center justify-between z-10">
+    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm grid place-items-center p-3 sm:p-6 animate-fade-in" onClick={onClose}>
+      <div className="bg-card border border-border rounded-3xl w-full max-w-5xl max-h-[92vh] overflow-y-auto shadow-card" onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-card border-b border-border px-5 sm:px-7 py-4 flex items-center justify-between z-10">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Pedido</p>
             <h2 className="font-semibold truncate">#{order.code} • {ORDER_STATUS_LABEL[order.status]}</h2>
@@ -536,7 +536,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
             <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-background border border-border"><X className="h-4 w-4" /></button>
           </div>
         </div>
-        <div className="p-5 space-y-5">
+        <div className="p-5 sm:p-7 space-y-6">
           <section className="grid sm:grid-cols-2 gap-3 text-sm">
             <div className="rounded-2xl bg-background border border-border p-3">
               <p className="text-xs text-muted-foreground">Cliente</p>
