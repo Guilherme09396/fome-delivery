@@ -522,8 +522,8 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm grid place-items-center p-3 sm:p-6 animate-fade-in" onClick={onClose}>
-      <div className="bg-card border border-border rounded-3xl w-full max-w-5xl max-h-[92vh] overflow-y-auto shadow-card" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-sm animate-fade-in overflow-y-auto" onClick={onClose}>
+      <div className="min-h-full w-full bg-card" onClick={e => e.stopPropagation()}>
         <div className="sticky top-0 bg-card border-b border-border px-5 sm:px-7 py-4 flex items-center justify-between z-10">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Pedido</p>
