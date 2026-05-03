@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, Bell, BellOff, CheckCircle2, ChefHat, Bike, PackageCheck, X,
@@ -521,9 +522,9 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-sm animate-fade-in overflow-y-auto" onClick={onClose}>
-      <div className="min-h-full w-full bg-card" onClick={e => e.stopPropagation()}>
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background/90 backdrop-blur-sm animate-fade-in p-3 sm:p-6" onClick={onClose}>
+      <div className="w-full max-w-6xl max-h-[94vh] overflow-y-auto rounded-3xl bg-card border border-border shadow-card" onClick={e => e.stopPropagation()}>
         <div className="sticky top-0 bg-card border-b border-border px-5 sm:px-7 py-4 flex items-center justify-between z-10">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Pedido</p>
@@ -671,6 +672,7 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
