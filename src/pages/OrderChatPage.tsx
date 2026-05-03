@@ -6,6 +6,8 @@ import { useOrder } from "@/hooks/useOrders";
 import { useAuth } from "@/hooks/useAuth";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import OrderChat from "@/components/delivery/OrderChat";
+import { useOrderChat } from "@/hooks/useOrders";
+import { useChatMessageNotifications, ensureNotificationPermission } from "@/hooks/useCustomerNotifications";
 
 export default function OrderChatPage() {
   const { id, slug } = useParams();
@@ -14,6 +16,9 @@ export default function OrderChatPage() {
   const { order, loading } = useOrder(id);
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
+  useEffect(() => { ensureNotificationPermission(); }, []);
+  const { messages } = useOrderChat(id);
+  useChatMessageNotifications(messages, "customer", order?.code);
 
   const backHref = `/loja/${slug}/order/${id}`;
 
