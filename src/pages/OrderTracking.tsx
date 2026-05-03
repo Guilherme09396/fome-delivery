@@ -8,7 +8,7 @@ import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL, type OrderStatus } from "
 import OrderRatingForm from "@/components/delivery/OrderRatingForm";
 import { useOrderStatusNotifications, ensureNotificationPermission, useChatMessageNotifications } from "@/hooks/useCustomerNotifications";
 import { useOrderChat } from "@/hooks/useOrders";
-import { Bell, BellRing } from "lucide-react";
+import { BellRing } from "lucide-react";
 import { useState } from "react";
 
 const FLOW: { status: OrderStatus; label: string; desc: string; Icon: any }[] = [
