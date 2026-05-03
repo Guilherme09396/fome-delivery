@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Plus, Trash2, Pause, Play } from "lucide-react";
+import { Plus, Trash2, Pause, Play, Library } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Modifier, ModifierGroup } from "@/types/store";
 import { toast } from "sonner";
+import ModifierTemplatesDialog from "./ModifierTemplatesDialog";
 
 type Props = { storeId: string; itemId: string };
 
@@ -11,6 +12,8 @@ export default function ModifiersEditor({ storeId, itemId }: Props) {
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
   const [mods, setMods] = useState<Modifier[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tplOpen, setTplOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancel = false;
@@ -29,7 +32,7 @@ export default function ModifiersEditor({ storeId, itemId }: Props) {
       setLoading(false);
     })();
     return () => { cancel = true; };
-  }, [itemId]);
+  }, [itemId, reloadKey]);
 
   const addGroup = async () => {
     const { data, error } = await supabase
@@ -96,6 +99,12 @@ export default function ModifiersEditor({ storeId, itemId }: Props) {
 
   return (
     <div className="space-y-3">
+      <div className="flex justify-end">
+        <button type="button" onClick={() => setTplOpen(true)}
+          className="h-8 px-3 rounded-lg bg-card border border-border text-xs inline-flex items-center gap-1.5 hover:border-primary hover:text-primary">
+          <Library className="h-3.5 w-3.5" /> Usar da biblioteca
+        </button>
+      </div>
       {groups.length === 0 && (
         <p className="text-xs text-muted-foreground">Nenhum grupo de complemento. Ex: "Escolha o ponto da carne", "Adicionais".</p>
       )}
@@ -157,6 +166,14 @@ export default function ModifiersEditor({ storeId, itemId }: Props) {
       <button type="button" onClick={addGroup} className="w-full h-10 rounded-xl border border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary inline-flex items-center justify-center gap-1.5 text-sm">
         <Plus className="h-4 w-4" />Adicionar grupo de complementos
       </button>
+      {tplOpen && (
+        <ModifierTemplatesDialog
+          storeId={storeId}
+          itemId={itemId}
+          onClose={() => setTplOpen(false)}
+          onApplied={() => setReloadKey(k => k + 1)}
+        />
+      )}
     </div>
   );
 }
