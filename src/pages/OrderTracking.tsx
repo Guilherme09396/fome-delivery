@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Check, ChefHat, Bike, PackageCheck, Home, Clock, XCircle, MessageSquare } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
@@ -9,7 +9,7 @@ import OrderRatingForm from "@/components/delivery/OrderRatingForm";
 import { useOrderStatusNotifications, ensureNotificationPermission, useChatMessageNotifications } from "@/hooks/useCustomerNotifications";
 import { useOrderChat } from "@/hooks/useOrders";
 import { BellRing } from "lucide-react";
-import { useState } from "react";
+
 
 const FLOW: { status: OrderStatus; label: string; desc: string; Icon: any }[] = [
   { status: "pending",   label: "Aguardando aceite", desc: "A loja recebeu seu pedido", Icon: Clock },
