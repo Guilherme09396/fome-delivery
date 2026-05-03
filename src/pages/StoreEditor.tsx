@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin, Search, MoreVertical, Copy, ArrowDownUp, Boxes } from "lucide-react";
+import { ArrowLeft, Eye, Save, Upload, Plus, Trash2, Pause, Play, Power, ListOrdered, BarChart3, Zap, Tag, ChevronDown, ChevronUp, Calendar, Layers, Pencil, X as XIcon, Printer, MapPin, Search, MoreVertical, Copy, ArrowDownUp, Boxes, Library } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Store, MenuCategory, MenuItem, WeekHours, ItemSchedule } from "@/types/store";
 import { DAYS, formatBRL, emptySchedule } from "@/types/store";
 import ScheduleEditor from "@/components/store/ScheduleEditor";
 import ModifiersEditor from "@/components/store/ModifiersEditor";
+import ModifierTemplatesDialog from "@/components/store/ModifierTemplatesDialog";
 import DeliveryZonesEditor from "@/components/store/DeliveryZonesEditor";
 import { toast } from "sonner";
 
@@ -328,6 +329,7 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
   const [search, setSearch] = useState("");
   const [filterCat, setFilterCat] = useState<string>(""); // "" = todas
   const [addOpen, setAddOpen] = useState(false);
+  const [libOpen, setLibOpen] = useState(false);
 
   const addCat = async () => {
     if (!newCat.trim()) return;
@@ -453,11 +455,18 @@ function CardapioTab({ storeId, cats, setCats, items, setItems }: {
                 className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
             </div>
           )}
+          <button
+            onClick={() => setLibOpen(true)}
+            title="Biblioteca de complementos reutilizáveis"
+            className="h-11 px-4 rounded-xl bg-card border border-border hover:border-primary text-sm font-medium inline-flex items-center gap-1.5">
+            <Library className="h-4 w-4" /> Biblioteca
+          </button>
           <button title="Reordenar (em breve)" disabled className="h-11 w-11 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground opacity-60">
             <ArrowDownUp className="h-4 w-4" />
           </button>
         </div>
       </div>
+      {libOpen && <ModifierTemplatesDialog storeId={storeId} onClose={() => setLibOpen(false)} />}
 
       {cats.length === 0 && (
         <div className="rounded-3xl border border-dashed border-border bg-card/30 p-10 text-center text-muted-foreground">
