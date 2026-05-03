@@ -6,6 +6,10 @@ import { useOrder } from "@/hooks/useOrders";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
 import { formatBRL, ORDER_STATUS_LABEL, PAYMENT_LABEL, type OrderStatus } from "@/types/store";
 import OrderRatingForm from "@/components/delivery/OrderRatingForm";
+import { useOrderStatusNotifications, ensureNotificationPermission, useChatMessageNotifications } from "@/hooks/useCustomerNotifications";
+import { useOrderChat } from "@/hooks/useOrders";
+import { Bell, BellRing } from "lucide-react";
+import { useState } from "react";
 
 const FLOW: { status: OrderStatus; label: string; desc: string; Icon: any }[] = [
   { status: "pending",   label: "Aguardando aceite", desc: "A loja recebeu seu pedido", Icon: Clock },
@@ -19,6 +23,18 @@ export default function OrderTracking() {
   const { id, slug } = useParams();
   const { store } = useStoreBySlug(slug);
   const { order, items, loading } = useOrder(id);
+  const { messages } = useOrderChat(id);
+  useOrderStatusNotifications(order);
+  useChatMessageNotifications(messages, "customer", order?.code);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | "unsupported">(
+    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
+  );
+  const enableNotifs = () => {
+    ensureNotificationPermission();
+    setTimeout(() => {
+      if ("Notification" in window) setNotifPerm(Notification.permission);
+    }, 300);
+  };
 
   useEffect(() => { if (store) applyStoreTheme(store); return () => { resetTheme(); }; }, [store]);
 
@@ -58,6 +74,16 @@ export default function OrderTracking() {
       </header>
 
       <div className="mx-auto max-w-2xl px-4 pt-8 space-y-6">
+        {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+          <button onClick={enableNotifs} className="w-full rounded-2xl bg-primary/10 border border-primary/30 hover:bg-primary/15 transition p-4 flex items-center gap-3 text-left">
+            <div className="h-10 w-10 grid place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow"><BellRing className="h-5 w-5" /></div>
+            <div className="flex-1">
+              <p className="font-semibold text-sm">Ativar notificações</p>
+              <p className="text-xs text-muted-foreground">Avisamos a cada etapa do pedido e quando a loja te enviar mensagem.</p>
+            </div>
+            <span className="text-xs font-semibold text-primary">Ativar</span>
+          </button>
+        )}
         <div className="relative overflow-hidden rounded-3xl bg-gradient-card border border-border shadow-card p-6 animate-fade-up">
           <div className="absolute -top-20 -right-20 h-64 w-64 rounded-full bg-gradient-primary opacity-20 blur-3xl" />
           <p className="text-xs uppercase tracking-widest text-primary">{store?.name ?? "Pedido"}</p>
