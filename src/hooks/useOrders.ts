@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Order, OrderItemRow, OrderStatus, ChatMessage } from "@/types/store";
 
@@ -64,10 +64,16 @@ export function useStoreOrders(storeId: string | undefined, statuses?: OrderStat
 export function useOrderChat(orderId: string | undefined) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  const channelSuffix = useRef(Math.random().toString(36).slice(2));
 
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId) {
+      setMessages([]);
+      setLoading(false);
+      return;
+    }
     let cancel = false;
+    setLoading(true);
     (async () => {
       const { data } = await supabase.from("chat_messages").select("*").eq("order_id", orderId).order("created_at");
       if (cancel) return;
@@ -75,7 +81,7 @@ export function useOrderChat(orderId: string | undefined) {
       setLoading(false);
     })();
     const ch = supabase
-      .channel(`chat-${orderId}`)
+      .channel(`chat-${orderId}-${channelSuffix.current}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `order_id=eq.${orderId}` },
         (p) => setMessages((m) => [...m, p.new as unknown as ChatMessage]))
       .subscribe();
