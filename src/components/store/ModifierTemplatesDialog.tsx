@@ -56,7 +56,13 @@ export default function ModifierTemplatesDialog({ storeId, itemId, onClose, onAp
     const { id: _, store_id: __, ...rest } = g;
     const { error } = await supabase.from("modifier_group_templates").update(rest as any).eq("id", id);
     if (error) return toast.error(error.message);
-    toast.success("Template salvo");
+    // Propaga campos do grupo para todos os modifier_groups vinculados a este template
+    await supabase.from("modifier_groups").update({
+      name: g.name, min_select: g.min_select, max_select: g.max_select, is_required: g.is_required,
+    }).eq("template_id", id);
+    // Re-sincroniza opções nos itens vinculados
+    await syncOptionsToLinkedGroups(id);
+    toast.success("Template salvo e sincronizado nos itens");
   };
 
   const delGroup = async (id: string) => {
@@ -84,12 +90,42 @@ export default function ModifierTemplatesDialog({ storeId, itemId, onClose, onAp
     const { id: _, group_template_id: __, store_id: ___, ...rest } = m;
     const { error } = await supabase.from("modifier_templates").update({ ...rest, price_delta: Number(rest.price_delta) }).eq("id", id);
     if (error) return toast.error(error.message);
-    toast.success("Opção salva");
+    await syncOptionsToLinkedGroups(m.group_template_id);
+    toast.success("Opção salva e sincronizada");
   };
   const delMod = async (id: string) => {
+    const m = mods.find(x => x.id === id);
     const { error } = await supabase.from("modifier_templates").delete().eq("id", id);
     if (error) return toast.error(error.message);
     setMods(mods.filter(m => m.id !== id));
+    if (m) await syncOptionsToLinkedGroups(m.group_template_id);
+  };
+
+  /**
+   * Re-sincroniza as opções (modifiers) de TODOS os modifier_groups vinculados
+   * a um template, replicando o conjunto atual de modifier_templates.
+   * Estratégia: apaga e reinsere — simples e consistente.
+   */
+  const syncOptionsToLinkedGroups = async (templateId: string) => {
+    const { data: linkedGroups } = await supabase
+      .from("modifier_groups").select("id, store_id").eq("template_id", templateId);
+    if (!linkedGroups || linkedGroups.length === 0) return;
+
+    // Busca opções do template direto do banco para garantir frescor
+    const { data: tplMods } = await supabase
+      .from("modifier_templates").select("name, price_delta, position")
+      .eq("group_template_id", templateId).order("position");
+
+    for (const g of linkedGroups as any[]) {
+      await supabase.from("modifiers").delete().eq("group_id", g.id);
+      if (tplMods && tplMods.length) {
+        const rows = tplMods.map((m: any, idx: number) => ({
+          group_id: g.id, store_id: g.store_id,
+          name: m.name, price_delta: Number(m.price_delta), position: idx,
+        }));
+        await supabase.from("modifiers").insert(rows);
+      }
+    }
   };
 
   /** Aplica o template ao item atual: cria grupo e opções. */

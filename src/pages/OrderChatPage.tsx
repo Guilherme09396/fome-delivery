@@ -33,8 +33,8 @@ export default function OrderChatPage() {
   );
 
   return (
-    <div className="h-screen flex flex-col">
-      <header className="shrink-0 glass border-b border-border/40">
+    <div className="min-h-screen flex flex-col bg-background">
+      <header className="sticky top-0 z-30 glass border-b border-border/40">
         <div className="mx-auto max-w-2xl px-4 py-3 flex items-center gap-3">
           <Link to={backHref} className="grid h-10 w-10 place-items-center rounded-full bg-card border border-border" aria-label="Voltar">
             <ChevronLeft className="h-5 w-5" />
@@ -49,15 +49,13 @@ export default function OrderChatPage() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 mx-auto w-full max-w-2xl px-4 py-4 flex flex-col">
+      <main className="flex-1 mx-auto w-full max-w-2xl px-4 py-4">
         <OrderChat
           orderId={order.id}
           storeId={order.store_id}
           sender="customer"
           senderUserId={user?.id ?? null}
-          embedded
-          fillHeight
-          className="flex-1 min-h-0 rounded-2xl bg-card border border-border overflow-hidden"
+          className="rounded-2xl bg-card border border-border overflow-hidden"
         />
       </main>
     </div>
