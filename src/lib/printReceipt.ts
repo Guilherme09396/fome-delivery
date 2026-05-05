@@ -21,23 +21,26 @@ export function renderReceiptHTML(store: Store, order: Order, items: OrderItemRo
   const W = "302px"; // 80mm
   const css = `
     @page { size: 80mm auto; margin: 0; }
-    html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-    body { width: ${W}; font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; line-height: 1.35; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { width: ${W}; font-family: 'Arial Black', Arial, Helvetica, sans-serif; font-size: 13px; line-height: 1.4; font-weight: 700; color: #000; }
     .wrap { padding: 6px 8px 14px; }
-    h1 { font-size: 18px; margin: 0 0 2px; text-align: center; letter-spacing: .5px; }
-    .muted { color: #444; }
+    h1 { font-size: 20px; margin: 0 0 2px; text-align: center; letter-spacing: .5px; font-weight: 900; }
+    .muted { color: #000; font-weight: 700; }
     .center { text-align: center; }
     .right { text-align: right; }
     .row { display: flex; justify-content: space-between; gap: 6px; }
-    .sep { border-top: 1px dashed #000; margin: 6px 0; }
-    .code { font-size: 28px; font-weight: 700; text-align: center; letter-spacing: 4px; margin: 4px 0 6px; }
+    .sep { border-top: 2px solid #000; margin: 6px 0; }
+    .code { font-size: 32px; font-weight: 900; text-align: center; letter-spacing: 4px; margin: 4px 0 6px; }
     .item { margin: 4px 0; }
-    .item .name { font-weight: 700; }
-    .mods { padding-left: 10px; font-size: 11px; }
-    .obs { background: #000; color: #fff; padding: 4px 6px; margin-top: 4px; font-weight: 700; font-size: 12px; }
-    .total { font-size: 14px; font-weight: 700; }
-    .grand { font-size: 16px; font-weight: 700; border-top: 1px solid #000; padding-top: 4px; margin-top: 4px; }
-    .small { font-size: 10px; }
+    .item .name { font-weight: 900; }
+    .mods { padding-left: 10px; font-size: 12px; font-weight: 700; }
+    .obs { background: #000 !important; color: #fff !important; padding: 5px 7px; margin-top: 4px; font-weight: 900; font-size: 13px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .total { font-size: 14px; font-weight: 900; }
+    .grand { font-size: 18px; font-weight: 900; border-top: 2px solid #000; padding-top: 4px; margin-top: 4px; }
+    .small { font-size: 11px; font-weight: 700; }
+    .change-box { border: 2px solid #000; padding: 6px 8px; margin-top: 6px; font-weight: 900; }
+    .change-box .row { font-size: 14px; }
+    .change-box .big { font-size: 18px; }
     @media print { .no-print { display: none } }
   `;
 
@@ -58,6 +61,9 @@ export function renderReceiptHTML(store: Store, order: Order, items: OrderItemRo
   const dt = new Date(order.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   const isPix = order.payment_method === "pix";
   const isCash = order.payment_method === "cash";
+  const changeFor = Number(order.change_for ?? 0);
+  const totalNum = Number(order.total);
+  const changeBack = isCash && changeFor > 0 ? Math.max(0, changeFor - totalNum) : 0;
 
   return `<!doctype html><html><head><meta charset="utf-8"/><title>Pedido #${escape(order.code)}</title><style>${css}</style></head>
   <body><div class="wrap">
@@ -82,7 +88,13 @@ export function renderReceiptHTML(store: Store, order: Order, items: OrderItemRo
     <div class="row grand"><span>TOTAL</span><span>${formatBRL(Number(order.total))}</span></div>
     <div class="sep"></div>
     <div><b>Pagamento:</b> ${escape(PAYMENT_LABEL[order.payment_method])}</div>
-    ${isCash && order.change_for ? `<div><b>Troco para:</b> ${formatBRL(Number(order.change_for))}</div><div><b>Levar troco:</b> ${formatBRL(Number(order.change_for) - Number(order.total))}</div>` : ""}
+    ${isCash && changeFor > 0 ? `
+      <div class="change-box">
+        <div class="row"><span>Troco para:</span><span>${formatBRL(changeFor)}</span></div>
+        <div class="row"><span>Total pedido:</span><span>${formatBRL(totalNum)}</span></div>
+        <div class="row big"><span>LEVAR TROCO:</span><span>${formatBRL(changeBack)}</span></div>
+      </div>
+    ` : isCash ? `<div><b>Não precisa de troco</b></div>` : ""}
     ${isPix ? `<div class="small">Confirmar Pix na entrega</div>` : ""}
     <div class="sep"></div>
     <div class="center small muted">Tempo estimado: ${order.estimated_minutes ?? store.default_prep_minutes ?? 30} min</div>
