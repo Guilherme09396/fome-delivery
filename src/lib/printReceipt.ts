@@ -194,8 +194,15 @@ export async function listQZPrinters(): Promise<string[]> {
 export async function printOrder(store: Store, order: Order, items: OrderItemRow[]): Promise<void> {
   const html = renderReceiptHTML(store, order, items);
   if (store.printer_mode === "qz" && store.printer_name) {
-    await printViaQZ(store.printer_name, html);
-    return;
+    try {
+      await printViaQZ(store.printer_name, html);
+      return;
+    } catch (e) {
+      console.error("[QZ Tray falhou — fallback para impressão via navegador]", e);
+      // Fallback: imprime via navegador para não perder o pedido.
+      printViaBrowser(html);
+      throw new Error(`QZ Tray indisponível (${(e as Error)?.message ?? "erro desconhecido"}). Imprimi via navegador como fallback.`);
+    }
   }
   printViaBrowser(html);
 }
