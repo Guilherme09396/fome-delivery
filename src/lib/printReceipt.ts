@@ -178,6 +178,7 @@ export async function printViaQZ(printerName: string, html: string): Promise<voi
     interpolation: "bicubic",
     colorType: "blackwhite",
   });
+  // HTML completo via "file" flavor não funciona; usamos "plain" com markup direto.
   const data = [{ type: "pixel", format: "html", flavor: "plain", data: html }];
   await qz.print(config, data);
 }
