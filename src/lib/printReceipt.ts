@@ -145,9 +145,14 @@ function loadQZ(): Promise<any> {
     s.onload = () => {
       const qz = (window as any).qz;
       if (!qz) return reject(new Error("QZ Tray SDK não carregou"));
-      // Em produção real, configurar assinatura digital. Para dev, permitimos prompt.
-      try { qz.security.setCertificatePromise(() => Promise.resolve("")); } catch {}
-      try { qz.security.setSignaturePromise(() => (resolveS: any) => resolveS()); } catch {}
+      // Modo "unsigned": QZ vai mostrar prompt na 1ª impressão (clicar "Permitir sempre").
+      try { qz.security.setCertificatePromise((resolveC: any) => resolveC()); } catch {}
+      try {
+        qz.security.setSignatureAlgorithm("SHA512");
+      } catch {}
+      try {
+        qz.security.setSignaturePromise(() => (resolveS: any) => resolveS());
+      } catch {}
       resolve(qz);
     };
     s.onerror = () => reject(new Error("Falha ao baixar QZ Tray SDK"));
@@ -161,9 +166,18 @@ function loadQZ(): Promise<any> {
 export async function printViaQZ(printerName: string, html: string): Promise<void> {
   const qz = await loadQZ();
   if (!qz.websocket.isActive()) {
-    await qz.websocket.connect();
+    await qz.websocket.connect({ retries: 2, delay: 1 });
   }
-  const config = qz.configs.create(printerName, { scaleContent: true, margins: 0 });
+  const config = qz.configs.create(printerName, {
+    scaleContent: true,
+    margins: 0,
+    size: { width: 80, height: null },
+    units: "mm",
+    density: 203,
+    rasterize: true,
+    interpolation: "bicubic",
+    colorType: "blackwhite",
+  });
   const data = [{ type: "pixel", format: "html", flavor: "plain", data: html }];
   await qz.print(config, data);
 }
