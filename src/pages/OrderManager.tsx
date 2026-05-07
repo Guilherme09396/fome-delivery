@@ -24,7 +24,7 @@ import { getNeighborhood } from "@/lib/extractNeighborhood";
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
   { key: ["accepted","preparing"],    title: "Em preparo",        tone: "border-primary/40" },
-  { key: ["ready","on_the_way"],      title: "Saiu p/ entrega",   tone: "border-blue-500/40" },
+  { key: ["ready","picked_up","on_the_way"], title: "Saiu p/ entrega", tone: "border-blue-500/40" },
   { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
 
@@ -46,6 +46,18 @@ export default function OrderManager() {
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   const { orders } = useStoreOrders(id);
+
+  // Drivers map: user_id -> name (para mostrar nos cards)
+  const [drivers, setDrivers] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!id) return;
+    (async () => {
+      const { data } = await supabase.from("store_drivers").select("user_id,name").eq("store_id", id);
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((d: any) => { map[d.user_id] = d.name; });
+      setDrivers(map);
+    })();
+  }, [id]);
 
   // Notificações de mensagens novas do cliente
   const { unread, markRead } = useStoreChatNotifications({
@@ -356,7 +368,7 @@ export default function OrderManager() {
                   <p className="text-center text-xs text-muted-foreground/60 py-8 italic">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
-                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} />
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} driverName={o.driver_user_id ? drivers[o.driver_user_id] : null} />
                 ))}
               </div>
             </div>
