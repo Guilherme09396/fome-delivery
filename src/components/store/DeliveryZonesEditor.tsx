@@ -129,16 +129,21 @@ export default function DeliveryZonesEditor({ storeId, storeAddress, geocode, on
                 onChange={e => update(z.id, { label: e.target.value })}
                 placeholder="Rótulo"
                 className="col-span-4 h-10 rounded-lg bg-background border border-border px-3 text-sm" />
-              <div className="col-span-3 flex items-center gap-1">
+              <div className="col-span-2 flex items-center gap-1">
                 <span className="text-xs text-muted-foreground">até</span>
                 <input type="number" step="0.5" value={z.max_km} onChange={e => update(z.id, { max_km: Number(e.target.value) })}
                   className="flex-1 h-10 rounded-lg bg-background border border-border px-3 text-sm" />
                 <span className="text-xs text-muted-foreground">km</span>
               </div>
-              <div className="col-span-3 flex items-center gap-1">
+              <div className="col-span-2 flex items-center gap-1">
                 <span className="text-xs text-muted-foreground">R$</span>
                 <input type="number" step="0.5" value={z.fee} onChange={e => update(z.id, { fee: Number(e.target.value) })}
                   className="flex-1 h-10 rounded-lg bg-background border border-border px-3 text-sm" />
+              </div>
+              <div className="col-span-2 flex items-center gap-1">
+                <input type="number" step="1" min="1" value={z.est_minutes} onChange={e => update(z.id, { est_minutes: Number(e.target.value) })}
+                  className="flex-1 h-10 rounded-lg bg-background border border-border px-3 text-sm" />
+                <span className="text-xs text-muted-foreground">min</span>
               </div>
               <button onClick={() => remove(z.id)} className="col-span-2 h-10 grid place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                 <Trash2 className="h-4 w-4" />
@@ -158,7 +163,7 @@ export default function DeliveryZonesEditor({ storeId, storeAddress, geocode, on
         </div>
         {zones.length > 0 && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Preview: {zones.sort((a,b) => a.max_km - b.max_km).map(z => `${z.max_km}km → ${formatBRL(Number(z.fee))}`).join(" • ")}
+            Preview: {zones.slice().sort((a,b) => a.max_km - b.max_km).map(z => `${z.max_km}km → ${formatBRL(Number(z.fee))} (${z.est_minutes}min)`).join(" • ")}
           </p>
         )}
       </div>
