@@ -6,6 +6,7 @@ const STATUS_NOTIF: Partial<Record<OrderStatus, { title: string; body: string }>
   accepted:   { title: "Pedido aceito 🎉",  body: "A loja confirmou seu pedido!" },
   preparing:  { title: "Em preparo 👨‍🍳",   body: "Sua comida já está sendo preparada." },
   ready:      { title: "Pedido pronto",     body: "Aguardando saída para entrega." },
+  picked_up:  { title: "Coletado pelo entregador 📦", body: "Seu pedido foi coletado e está em rota." },
   on_the_way: { title: "Saiu para entrega 🛵", body: "O entregador está a caminho!" },
   delivered:  { title: "Entregue ✅",       body: "Bom apetite!" },
   canceled:   { title: "Pedido cancelado",  body: "Seu pedido foi cancelado." },

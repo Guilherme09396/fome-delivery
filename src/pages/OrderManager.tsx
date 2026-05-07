@@ -24,7 +24,7 @@ import { getNeighborhood } from "@/lib/extractNeighborhood";
 const COLUMNS: { key: OrderStatus[]; title: string; tone: string }[] = [
   { key: ["pending"],                 title: "Novos",             tone: "border-warning/40" },
   { key: ["accepted","preparing"],    title: "Em preparo",        tone: "border-primary/40" },
-  { key: ["ready","on_the_way"],      title: "Saiu p/ entrega",   tone: "border-blue-500/40" },
+  { key: ["ready","picked_up","on_the_way"], title: "Saiu p/ entrega", tone: "border-blue-500/40" },
   { key: ["delivered"],               title: "Concluídos hoje",   tone: "border-success/40" },
 ];
 
@@ -46,6 +46,18 @@ export default function OrderManager() {
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   const { orders } = useStoreOrders(id);
+
+  // Drivers map: user_id -> name (para mostrar nos cards)
+  const [drivers, setDrivers] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!id) return;
+    (async () => {
+      const { data } = await supabase.from("store_drivers").select("user_id,name").eq("store_id", id);
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((d: any) => { map[d.user_id] = d.name; });
+      setDrivers(map);
+    })();
+  }, [id]);
 
   // Notificações de mensagens novas do cliente
   const { unread, markRead } = useStoreChatNotifications({
@@ -356,7 +368,7 @@ export default function OrderManager() {
                   <p className="text-center text-xs text-muted-foreground/60 py-8 italic">— vazio —</p>
                 )}
                 {filteredByCol[i].map(o => (
-                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} />
+                  <OrderCard key={o.id} order={o} onStatus={setStatus} onPrint={() => tryPrint(o)} unreadMessages={unread[o.id] ?? 0} onOpen={() => markRead(o.id)} driverName={o.driver_user_id ? drivers[o.driver_user_id] : null} />
                 ))}
               </div>
             </div>
@@ -374,7 +386,7 @@ export default function OrderManager() {
   );
 }
 
-function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void }) {
+function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen, driverName }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void; driverName?: string | null }) {
   const [open, setOpen] = useState(false);
   const [, force] = useState(0);
   const isPending = order.status === "pending";
@@ -438,6 +450,11 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
           {neighborhood ?? order.delivery_address}
         </p>
         <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+          {order.status === "picked_up" && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary inline-flex items-center gap-1">
+              <Bike className="h-2.5 w-2.5" /> Coletado{driverName ? ` · ${driverName}` : ""}
+            </span>
+          )}
           {isLate && (
             <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive">Atrasado</span>
           )}
@@ -481,7 +498,10 @@ function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string
     <button onClick={(e) => { stop(e); onStatus(order.id, "preparing"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><ChefHat className="h-3.5 w-3.5" />Marcar em preparo</button>
   );
   if (order.status === "preparing") return (
-    <button onClick={(e) => { stop(e); onStatus(order.id, "on_the_way"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><Bike className="h-3.5 w-3.5" />Saiu p/ entrega</button>
+    <button onClick={(e) => { stop(e); onStatus(order.id, "ready"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><PackageCheck className="h-3.5 w-3.5" />Marcar pronto</button>
+  );
+  if (order.status === "picked_up") return (
+    <button onClick={(e) => { stop(e); onStatus(order.id, "on_the_way"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><Bike className="h-3.5 w-3.5" />Em rota</button>
   );
   if (order.status === "on_the_way" || order.status === "ready") return (
     <button onClick={(e) => { stop(e); onStatus(order.id, "delivered"); }} className="w-full mt-3 h-9 rounded-full bg-success text-background font-semibold text-xs inline-flex items-center justify-center gap-1"><PackageCheck className="h-3.5 w-3.5" />Marcar entregue</button>
@@ -493,7 +513,8 @@ function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string
 const PREV_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
   accepted:    { to: "pending",    label: "Voltar p/ Novos" },
   preparing:   { to: "accepted",   label: "Voltar p/ Aceito" },
-  on_the_way:  { to: "preparing",  label: "Voltar p/ Em preparo" },
+  on_the_way:  { to: "picked_up",  label: "Voltar p/ Coletado" },
+  picked_up:   { to: "ready",      label: "Voltar p/ Pronto" },
   ready:       { to: "preparing",  label: "Voltar p/ Em preparo" },
   delivered:   { to: "on_the_way", label: "Voltar p/ Saiu" },
 };
@@ -638,7 +659,8 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
               <button onClick={() => { onStatus(order.id, "accepted"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Aceitar pedido</button>
             </>}
             {order.status === "accepted" && <button onClick={() => { onStatus(order.id, "preparing"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em preparo</button>}
-            {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Saiu p/ entrega</button>}
+            {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "ready"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Marcar pronto</button>}
+            {order.status === "picked_up" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em rota</button>}
             {(order.status === "on_the_way" || order.status === "ready") && <button onClick={() => { onStatus(order.id, "delivered"); onClose(); }} className="h-11 px-5 rounded-full bg-success text-background font-semibold">Marcar entregue</button>}
             {!["delivered","canceled","rejected"].includes(order.status) && (
               <button onClick={() => setConfirm({ kind: "cancel" })} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive ml-auto">Cancelar</button>

@@ -41,6 +41,7 @@ export default function Cart() {
   // Zonas de entrega
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [zoneFee, setZoneFee] = useState<number | null>(null);
+  const [zoneMinutes, setZoneMinutes] = useState<number | null>(null);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
   const [resolvingZone, setResolvingZone] = useState(false);
@@ -117,7 +118,7 @@ export default function Cart() {
           setGeoAccuracy(null);
           if (isZones) {
             setZoneError("Endereço não encontrado. Inclua rua, número, bairro e cidade.");
-            setZoneFee(null); setDistanceKm(null);
+            setZoneFee(null); setZoneMinutes(null); setDistanceKm(null);
           }
           return;
         }
@@ -127,8 +128,8 @@ export default function Cart() {
         const dist = haversineKm({ lat: store.geocode_lat!, lng: store.geocode_lng! }, res.point);
         setDistanceKm(dist);
         const r = pickZone(zones, dist);
-        if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); }
-        else { setZoneFee(Number(r.zone.fee)); setZoneError(null); }
+        if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); setZoneMinutes(null); }
+        else { setZoneFee(Number(r.zone.fee)); setZoneMinutes(Number(r.zone.est_minutes) || null); setZoneError(null); }
       } catch {
         if (isZones) setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
       } finally {
@@ -240,7 +241,7 @@ export default function Cart() {
       _total: total,
       _payment_method: pay,
       _change_for: pay === "cash" && changeFor ? Number(changeFor) : null,
-      _estimated_minutes: store.default_prep_minutes ?? 30,
+      _estimated_minutes: (store.delivery_mode === "zones" && zoneMinutes ? zoneMinutes : (store.default_prep_minutes ?? 30)),
       _auto_accept: !!store.auto_accept,
       _items: itemsPayload as any,
       _geocode_lat: customerGeo?.lat ?? null,
@@ -353,7 +354,7 @@ export default function Cart() {
             <div className="text-xs">
               {resolvingZone && <p className="text-muted-foreground">Calculando distância...</p>}
               {!resolvingZone && distanceKm !== null && zoneFee !== null && !zoneError && (
-                <p className="text-success">📍 {distanceKm.toFixed(1)} km da loja • Taxa: {formatBRL(zoneFee)}</p>
+                <p className="text-success">📍 {distanceKm.toFixed(1)} km da loja • Taxa: {formatBRL(zoneFee)}{zoneMinutes ? ` • ~${zoneMinutes} min` : ""}</p>
               )}
               {!resolvingZone && zoneError && <p className="text-destructive">{zoneError}</p>}
             </div>

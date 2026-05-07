@@ -153,7 +153,7 @@ export const DAYS: { key: keyof WeekHours; label: string }[] = [
 
 export type OrderStatus =
   | "pending" | "accepted" | "preparing" | "ready"
-  | "on_the_way" | "delivered" | "canceled" | "rejected";
+  | "picked_up" | "on_the_way" | "delivered" | "canceled" | "rejected";
 
 export type PaymentMethod = "cash" | "pix" | "card_on_delivery" | "online";
 export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
@@ -190,6 +190,8 @@ export type Order = {
   geocode_lng?: number | null;
   /** "rooftop" | "street" | "centroid" — preenchido quando o cliente faz busca por CEP. */
   geocode_accuracy?: string | null;
+  driver_user_id?: string | null;
+  picked_up_at?: string | null;
 };
 
 export type OrderItemRow = {
@@ -222,6 +224,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   accepted: "Aceito",
   preparing: "Em preparo",
   ready: "Pronto",
+  picked_up: "Coletado pelo entregador",
   on_the_way: "Saiu para entrega",
   delivered: "Entregue",
   canceled: "Cancelado",
