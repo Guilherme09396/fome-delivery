@@ -498,7 +498,10 @@ function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string
     <button onClick={(e) => { stop(e); onStatus(order.id, "preparing"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><ChefHat className="h-3.5 w-3.5" />Marcar em preparo</button>
   );
   if (order.status === "preparing") return (
-    <button onClick={(e) => { stop(e); onStatus(order.id, "on_the_way"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><Bike className="h-3.5 w-3.5" />Saiu p/ entrega</button>
+    <button onClick={(e) => { stop(e); onStatus(order.id, "ready"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><PackageCheck className="h-3.5 w-3.5" />Marcar pronto</button>
+  );
+  if (order.status === "picked_up") return (
+    <button onClick={(e) => { stop(e); onStatus(order.id, "on_the_way"); }} className="w-full mt-3 h-9 rounded-full bg-gradient-primary text-primary-foreground font-semibold text-xs shadow-glow inline-flex items-center justify-center gap-1"><Bike className="h-3.5 w-3.5" />Em rota</button>
   );
   if (order.status === "on_the_way" || order.status === "ready") return (
     <button onClick={(e) => { stop(e); onStatus(order.id, "delivered"); }} className="w-full mt-3 h-9 rounded-full bg-success text-background font-semibold text-xs inline-flex items-center justify-center gap-1"><PackageCheck className="h-3.5 w-3.5" />Marcar entregue</button>
@@ -510,7 +513,8 @@ function QuickActions({ order, onStatus }: { order: Order; onStatus: (id: string
 const PREV_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
   accepted:    { to: "pending",    label: "Voltar p/ Novos" },
   preparing:   { to: "accepted",   label: "Voltar p/ Aceito" },
-  on_the_way:  { to: "preparing",  label: "Voltar p/ Em preparo" },
+  on_the_way:  { to: "picked_up",  label: "Voltar p/ Coletado" },
+  picked_up:   { to: "ready",      label: "Voltar p/ Pronto" },
   ready:       { to: "preparing",  label: "Voltar p/ Em preparo" },
   delivered:   { to: "on_the_way", label: "Voltar p/ Saiu" },
 };
@@ -655,7 +659,8 @@ function OrderDetailModal({ order, onClose, onStatus, onPrint }: { order: Order;
               <button onClick={() => { onStatus(order.id, "accepted"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Aceitar pedido</button>
             </>}
             {order.status === "accepted" && <button onClick={() => { onStatus(order.id, "preparing"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em preparo</button>}
-            {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Saiu p/ entrega</button>}
+            {order.status === "preparing" && <button onClick={() => { onStatus(order.id, "ready"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Marcar pronto</button>}
+            {order.status === "picked_up" && <button onClick={() => { onStatus(order.id, "on_the_way"); onClose(); }} className="h-11 px-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-glow">Em rota</button>}
             {(order.status === "on_the_way" || order.status === "ready") && <button onClick={() => { onStatus(order.id, "delivered"); onClose(); }} className="h-11 px-5 rounded-full bg-success text-background font-semibold">Marcar entregue</button>}
             {!["delivered","canceled","rejected"].includes(order.status) && (
               <button onClick={() => setConfirm({ kind: "cancel" })} className="h-11 px-5 rounded-full border border-border hover:border-destructive hover:text-destructive ml-auto">Cancelar</button>
