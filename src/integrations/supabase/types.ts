@@ -895,7 +895,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "store_owner"
+      app_role: "admin" | "store_owner" | "driver"
       chat_sender: "customer" | "store" | "system"
       order_status:
         | "pending"
@@ -906,6 +906,7 @@ export type Database = {
         | "delivered"
         | "canceled"
         | "rejected"
+        | "picked_up"
       payment_method: "cash" | "pix" | "card_on_delivery" | "online"
       payment_status: "pending" | "paid" | "refunded" | "failed"
     }
@@ -1035,7 +1036,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "store_owner"],
+      app_role: ["admin", "store_owner", "driver"],
       chat_sender: ["customer", "store", "system"],
       order_status: [
         "pending",
@@ -1046,6 +1047,7 @@ export const Constants = {
         "delivered",
         "canceled",
         "rejected",
+        "picked_up",
       ],
       payment_method: ["cash", "pix", "card_on_delivery", "online"],
       payment_status: ["pending", "paid", "refunded", "failed"],
