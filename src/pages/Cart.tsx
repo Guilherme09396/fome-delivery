@@ -129,7 +129,7 @@ export default function Cart() {
         setDistanceKm(dist);
         const r = pickZone(zones, dist);
         if (!r.ok) { setZoneError(`Endereço fora da área de entrega (${dist.toFixed(1)} km).`); setZoneFee(null); setZoneMinutes(null); }
-        else { setZoneFee(Number(r.zone.fee)); setZoneMinutes(Number((r.zone as any).est_minutes ?? 0) || null); setZoneError(null); }
+        else { setZoneFee(Number(r.zone.fee)); setZoneMinutes(Number(r.zone.est_minutes) || null); setZoneError(null); }
       } catch {
         if (isZones) setZoneError("Não conseguimos calcular a distância agora. Tente novamente.");
       } finally {
