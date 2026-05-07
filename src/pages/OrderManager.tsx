@@ -386,7 +386,7 @@ export default function OrderManager() {
   );
 }
 
-function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void }) {
+function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen, driverName }: { order: Order; onStatus: (id: string, s: OrderStatus, r?: string) => void; onPrint: () => void; unreadMessages: number; onOpen: () => void; driverName?: string | null }) {
   const [open, setOpen] = useState(false);
   const [, force] = useState(0);
   const isPending = order.status === "pending";
@@ -450,6 +450,11 @@ function OrderCard({ order, onStatus, onPrint, unreadMessages, onOpen }: { order
           {neighborhood ?? order.delivery_address}
         </p>
         <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+          {order.status === "picked_up" && (
+            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary inline-flex items-center gap-1">
+              <Bike className="h-2.5 w-2.5" /> Coletado{driverName ? ` · ${driverName}` : ""}
+            </span>
+          )}
           {isLate && (
             <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive">Atrasado</span>
           )}
