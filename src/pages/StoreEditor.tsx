@@ -9,6 +9,7 @@ import ScheduleEditor from "@/components/store/ScheduleEditor";
 import ModifiersEditor from "@/components/store/ModifiersEditor";
 import ModifierTemplatesDialog from "@/components/store/ModifierTemplatesDialog";
 import DeliveryZonesEditor from "@/components/store/DeliveryZonesEditor";
+import DriversEditor from "@/components/store/DriversEditor";
 import { toast } from "sonner";
 
 const ACCENTS = [
@@ -31,7 +32,7 @@ export default function StoreEditor() {
   const { user, loading: lauth } = useAuth();
   const nav = useNavigate();
   const [store, setStore] = useState<Store | null>(null);
-  const [tab, setTab] = useState<"identidade"|"operacao"|"cardapio">("identidade");
+  const [tab, setTab] = useState<"identidade"|"operacao"|"cardapio"|"entregadores">("identidade");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -106,9 +107,9 @@ export default function StoreEditor() {
           </div>
         </div>
         <div className="mx-auto max-w-5xl px-4 pb-3 flex gap-2">
-          {(["identidade","operacao","cardapio"] as const).map(t => (
+          {(["identidade","operacao","cardapio","entregadores"] as const).map(t => (
             <button key={t} onClick={() => setTab(t)} className={`h-9 px-4 rounded-full text-sm font-medium transition ${tab === t ? "bg-gradient-primary text-primary-foreground shadow-soft" : "bg-card border border-border hover:border-primary/60"}`}>
-              {t === "identidade" ? "Identidade" : t === "operacao" ? "Operação" : "Cardápio"}
+              {t === "identidade" ? "Identidade" : t === "operacao" ? "Operação" : t === "cardapio" ? "Cardápio" : "Entregadores"}
             </button>
           ))}
         </div>
@@ -118,6 +119,11 @@ export default function StoreEditor() {
         {tab === "identidade" && <IdentidadeTab store={store} update={update} upload={upload} />}
         {tab === "operacao" && <OperacaoTab store={store} update={update} />}
         {tab === "cardapio" && <CardapioTab storeId={store.id} cats={cats} setCats={setCats} items={items} setItems={setItems} />}
+        {tab === "entregadores" && (
+          <div className="animate-fade-up">
+            <DriversEditor storeId={store.id} />
+          </div>
+        )}
       </main>
     </div>
   );
