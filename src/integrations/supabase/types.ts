@@ -506,6 +506,7 @@ export type Database = {
           delivery_notes: string | null
           discount: number
           distance_km: number | null
+          driver_user_id: string | null
           estimated_minutes: number | null
           geocode_accuracy: string | null
           geocode_lat: number | null
@@ -513,6 +514,7 @@ export type Database = {
           id: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status: Database["public"]["Enums"]["payment_status"]
+          picked_up_at: string | null
           rating_done: boolean
           ready_at: string | null
           status: Database["public"]["Enums"]["order_status"]
@@ -538,6 +540,7 @@ export type Database = {
           delivery_notes?: string | null
           discount?: number
           distance_km?: number | null
+          driver_user_id?: string | null
           estimated_minutes?: number | null
           geocode_accuracy?: string | null
           geocode_lat?: number | null
@@ -545,6 +548,7 @@ export type Database = {
           id?: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          picked_up_at?: string | null
           rating_done?: boolean
           ready_at?: string | null
           status?: Database["public"]["Enums"]["order_status"]
@@ -570,6 +574,7 @@ export type Database = {
           delivery_notes?: string | null
           discount?: number
           distance_km?: number | null
+          driver_user_id?: string | null
           estimated_minutes?: number | null
           geocode_accuracy?: string | null
           geocode_lat?: number | null
@@ -577,6 +582,7 @@ export type Database = {
           id?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          picked_up_at?: string | null
           rating_done?: boolean
           ready_at?: string | null
           status?: Database["public"]["Enums"]["order_status"]
@@ -666,6 +672,39 @@ export type Database = {
           rating?: number
           store_id?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      store_drivers: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          phone: string | null
+          store_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          phone?: string | null
+          store_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          phone?: string | null
+          store_id?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -887,6 +926,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      is_store_driver: {
+        Args: { _store_id: string; _user_id: string }
         Returns: boolean
       }
       is_store_owner: {
