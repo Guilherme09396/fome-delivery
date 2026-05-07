@@ -354,7 +354,7 @@ export default function Cart() {
             <div className="text-xs">
               {resolvingZone && <p className="text-muted-foreground">Calculando distância...</p>}
               {!resolvingZone && distanceKm !== null && zoneFee !== null && !zoneError && (
-                <p className="text-success">📍 {distanceKm.toFixed(1)} km da loja • Taxa: {formatBRL(zoneFee)}</p>
+                <p className="text-success">📍 {distanceKm.toFixed(1)} km da loja • Taxa: {formatBRL(zoneFee)}{zoneMinutes ? ` • ~${zoneMinutes} min` : ""}</p>
               )}
               {!resolvingZone && zoneError && <p className="text-destructive">{zoneError}</p>}
             </div>
