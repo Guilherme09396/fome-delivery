@@ -1,57 +1,70 @@
-## Parte 1 — Tempo de preparo por zona de entrega
+## 1. Login do entregador por telefone (sem e-mail)
 
-A tabela `delivery_zones` já tem o campo `est_minutes`. Falta apenas expor no UI.
+- Trocar `/entregador/login` para campos **Telefone + Senha** (4–6 dígitos, simples).
+- Usar `signInWithPassword` por trás dos panos com um e-mail sintético derivado do telefone: `<digits>@driver.fome.local`. O entregador nunca vê isso.
+- O cadastro de entregador na loja (`DriversEditor`) passa a pedir **Nome + Telefone + Senha** (sem e-mail). A edge function `link-driver` cria o usuário (admin API) com o e-mail sintético + senha definida pela loja, e vincula em `store_drivers`.
+- Fluxo: lojista cadastra → entrega telefone+senha pro motoboy → motoboy entra em `/entregador/login` digitando os dois.
+- Remover botão "criar conta" da tela de entregador (só lojista cria).
 
-- **`DeliveryZonesEditor.tsx`**: adicionar coluna "Tempo (min)" ao lado de "R$" para editar `est_minutes` por faixa.
-- **Cálculo no checkout (`Cart.tsx`)**: quando `delivery_mode = "zones"`, usar `est_minutes` da zona escolhida em vez de `default_prep_minutes` da loja para `estimated_minutes` do pedido.
-- **Preview**: incluir minutos no resumo das zonas.
+## 2. Sincronização do fluxo (Gestor ↔ Cliente ↔ Entregador)
 
-## Parte 2 — Módulo de entregadores (Driver App)
+Garantir que TODOS os lados ouçam o mesmo realtime:
 
-### Banco de dados
-- Novo enum `app_role` valor `'driver'`.
-- Nova tabela `store_drivers` (vincula `user_id` ↔ `store_id`, com `name`, `phone`, `is_active`).
-- Adicionar colunas em `orders`:
-  - `driver_user_id uuid` (entregador atribuído)
-  - `picked_up_at timestamptz` (momento em que coletou)
-- Novo status no enum `order_status`: `'picked_up'` (entre `ready` e `on_the_way`).
-- RLS:
-  - Lojista gerencia seus drivers (CRUD em `store_drivers`).
-  - Driver lê seus próprios vínculos.
-  - Driver lê pedidos da loja com status `ready`, `picked_up`, `on_the_way` (disponíveis ou já dele).
-  - Driver atualiza só pedidos onde `driver_user_id = auth.uid()` (campos: status, `picked_up_at`).
+- **`OrderTracking` (cliente)**: já escuta `orders` por id. Adicionar os status `picked_up` e mostrar timeline correta:
+  ```
+  Aceito → Preparando → Pronto → Coletado pelo entregador → Saiu para entrega → Entregue
+  ```
+- **`useCustomerNotifications`**: incluir mensagens para `picked_up` ("Entregador coletou seu pedido") e garantir que `on_the_way` dispare notificação "saiu para entrega" sempre.
+- **OrderManager (gestor)**: quando driver marca `on_the_way` direto, o card já reflete. Verificar que o botão "Saiu para entrega" persiste corretamente e que `picked_up_at` continua intacto.
+- **Bug "saiu pra entrega não atualiza pro cliente"**: revisar `OrderTracking.tsx` — provavelmente o subscribe não está sendo refeito após o status mudar de `picked_up`. Vou usar `event: "UPDATE"` em `postgres_changes` filtrando por `id=eq.<orderId>` e re-fetch ao receber qualquer mudança.
 
-### Fluxo do pedido (Gestor)
-```
-pending → accepted → preparing → ready → picked_up (auto, pelo driver) → on_the_way (lojista confirma) → delivered
-```
-- Quando driver toca "Coletar", status vira `picked_up`, aparece no Gestor como "Coletado por <nome>".
-- Lojista (ou driver) avança para `on_the_way`.
-- Driver marca `delivered` ao finalizar.
+## 3. Entregador pode desistir do pedido
 
-### Telas / Rotas novas
-- `/entregador/login` — login dedicado (email/senha + Google).
-- `/entregador` — dashboard do driver:
-  - Aba **Disponíveis**: pedidos `ready` sem `driver_user_id` da(s) loja(s) onde ele é driver. Botão "Coletar" → assume e marca `picked_up`.
-  - Aba **Minhas rotas**: pedidos atribuídos a ele com status `picked_up` ou `on_the_way`. Botões "Saiu para entrega" e "Entregue".
-  - Cada card mostra endereço, cliente, telefone (clicável `tel:`), valor, link para Google Maps.
-- **Painel do lojista**: nova aba "Entregadores" em `StoreEditor.tsx` para cadastrar drivers (por email — convida user existente a virar driver da loja).
-- **OrderManager**: badge "Coletado por X" quando `status = picked_up`; botão "Em rota" continua disponível; mostrar entregador no card.
+- No `DriverDashboard`, aba "Minhas rotas", quando status = `picked_up` (ainda não saiu), exibir botão **"Desistir"**.
+- Ação: `update orders set status='ready', driver_user_id=null, picked_up_at=null where id=? and driver_user_id=auth.uid()`.
+- RLS já permite (`driver updates assigned orders`). O pedido volta para "Disponíveis" para outro entregador.
+- Após `on_the_way` não pode mais desistir (já em rota).
 
-### Arquivos novos / editados
-**Novos:**
-- `src/pages/DriverAuth.tsx`
-- `src/pages/DriverDashboard.tsx`
-- `src/components/store/DriversEditor.tsx`
-- `src/hooks/useDriver.ts`
+## 4. "Abrir no Maps" usa endereço, não geolocalização
 
-**Editados:**
-- `src/App.tsx` (rotas)
-- `src/components/store/DeliveryZonesEditor.tsx` (campo minutos)
-- `src/pages/Cart.tsx` (estimativa por zona)
-- `src/pages/StoreEditor.tsx` (aba Entregadores)
-- `src/pages/OrderManager.tsx` (status picked_up + nome do driver)
-- `src/types/store.ts` (novo status, novos campos)
-- `src/hooks/useCustomerNotifications.ts` (notificar "coletado")
+- Trocar links no `DriverDashboard` de `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>` para `?api=1&destination=<encodeURIComponent(address)>`.
+- Mantém `complement` concatenado quando útil.
 
-Confirma para eu seguir com a migration + implementação?
+## 5. Relatórios por entregador
+
+- Em `Reports.tsx`, adicionar nova seção **"Entregadores"**:
+  - Lista todos `store_drivers` da loja.
+  - Para cada um: total de entregas (`status=delivered`), faturamento total, ticket médio, tempo médio de entrega (`delivered_at - picked_up_at`).
+  - Filtro por período (reusa o existente).
+- Query: `from('orders').select(...).eq('store_id', storeId).eq('status','delivered').not('driver_user_id','is',null)` agrupado em JS.
+
+## 6. Chat cliente ↔ entregador
+
+Atualmente `chat_messages.sender` é enum com `customer` e `store`. Vou adicionar valor `driver`.
+
+- **Migration**: `ALTER TYPE chat_sender ADD VALUE 'driver';`
+- **RLS** em `chat_messages`: nova policy permitindo driver ler/inserir nos pedidos onde `driver_user_id = auth.uid()`. Aproveitar `can_read_order` que já contempla driver.
+- **UI**:
+  - No `DriverDashboard`, botão "Chat" em cada card que abre `/entregador/pedido/<id>/chat`.
+  - Nova rota com componente reusando `OrderChat` (passar `sender="driver"`).
+  - No tracking do cliente (`OrderTracking`), quando há `driver_user_id`, mostrar dois chats: "Loja" e "Entregador" (tabs ou botões).
+  - O componente `OrderChat` precisa filtrar mensagens pelo `sender` esperado e suportar 3 lados.
+
+## Arquivos
+
+**Editados**:
+- `src/pages/DriverAuth.tsx` (telefone+senha)
+- `src/components/store/DriversEditor.tsx` (nome+telefone+senha)
+- `supabase/functions/link-driver/index.ts` (cria user via admin com e-mail sintético)
+- `src/pages/DriverDashboard.tsx` (desistir, maps por endereço, botão chat)
+- `src/pages/OrderTracking.tsx` (status `picked_up` + chat com entregador)
+- `src/hooks/useCustomerNotifications.ts` (notificação `picked_up`)
+- `src/pages/OrderManager.tsx` (verificar fluxo)
+- `src/pages/Reports.tsx` (seção entregadores)
+- `src/components/delivery/OrderChat.tsx` (suporte sender driver)
+- `src/App.tsx` (rota chat do entregador)
+- `src/types/store.ts` (sender driver)
+
+**Migration**: adicionar valor `'driver'` no enum `chat_sender` + policies pro driver no chat.
+
+Confirma para eu seguir?
