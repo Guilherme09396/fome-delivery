@@ -7,22 +7,28 @@ import { toast } from "sonner";
 type Props = {
   orderId: string;
   storeId: string;
-  sender: "customer" | "store";
+  sender: "customer" | "store" | "driver";
   senderUserId: string | null;
   className?: string;
   /** Quando true, omite o header próprio (porque o container externo já tem um). */
   embedded?: boolean;
   /** Quando true, ocupa toda a altura do container ao invés de fixar 420px. */
   fillHeight?: boolean;
+  /** Filtra mensagens por contraparte. Ex: cliente conversando com loja vê só sender in [customer, store, system]. */
+  peer?: "customer" | "store" | "driver";
+  title?: string;
 };
 
-export default function OrderChat({ orderId, storeId, sender, senderUserId, className, embedded, fillHeight }: Props) {
+export default function OrderChat({ orderId, storeId, sender, senderUserId, className, embedded, fillHeight, peer, title }: Props) {
   const { messages } = useOrderChat(orderId);
+  const visible = peer
+    ? messages.filter(m => m.sender === sender || m.sender === peer || m.sender === "system")
+    : messages;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [visible.length]);
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,15 +51,15 @@ export default function OrderChat({ orderId, storeId, sender, senderUserId, clas
     <div className={wrapperClass}>
       {!embedded && (
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-          <p className="font-semibold text-sm">Conversa com {sender === "customer" ? "a loja" : "o cliente"}</p>
-          <span className="text-xs text-muted-foreground">{messages.length} msg</span>
+          <p className="font-semibold text-sm">{title ?? "Conversa"}</p>
+          <span className="text-xs text-muted-foreground">{visible.length} msg</span>
         </div>
       )}
       <div className={`${fillHeight ? "flex-1 min-h-0" : "h-[420px]"} overflow-y-auto p-3 space-y-2`}>
-        {messages.length === 0 && (
+        {visible.length === 0 && (
           <p className="text-center text-xs text-muted-foreground py-8">Nenhuma mensagem ainda. Diga olá! 👋</p>
         )}
-        {messages.map(m => {
+        {visible.map(m => {
           const mine = m.sender === sender;
           const system = m.sender === "system";
           if (system) return (
