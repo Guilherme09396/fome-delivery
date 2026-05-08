@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ChevronLeft, MessageSquare } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ChevronLeft, MessageSquare, Bike } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
 import { useOrder } from "@/hooks/useOrders";
 import { useAuth } from "@/hooks/useAuth";
@@ -10,6 +10,8 @@ import { ensureNotificationPermission } from "@/hooks/useCustomerNotifications";
 
 export default function OrderChatPage() {
   const { id, slug } = useParams();
+  const [sp] = useSearchParams();
+  const withDriver = sp.get("with") === "driver";
   const { store } = useStoreBySlug(slug);
   const { user } = useAuth();
   const { order, loading } = useOrder(id);
@@ -39,8 +41,8 @@ export default function OrderChatPage() {
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">Pedido #{order.code}</p>
             <h1 className="font-semibold truncate inline-flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-primary" />
-              Conversa com {store?.name ?? "a loja"}
+              {withDriver ? <Bike className="h-4 w-4 text-primary" /> : <MessageSquare className="h-4 w-4 text-primary" />}
+              Conversa com {withDriver ? "o entregador" : (store?.name ?? "a loja")}
             </h1>
           </div>
         </div>
@@ -51,6 +53,7 @@ export default function OrderChatPage() {
           orderId={order.id}
           storeId={order.store_id}
           sender="customer"
+          peer={withDriver ? "driver" : "store"}
           senderUserId={user?.id ?? null}
           className="rounded-2xl bg-card border border-border overflow-hidden"
         />
