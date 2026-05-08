@@ -211,7 +211,7 @@ export type ChatMessage = {
   id: string;
   order_id: string;
   store_id: string;
-  sender: "customer" | "store" | "system";
+  sender: "customer" | "store" | "driver" | "system";
   sender_user_id: string | null;
   content: string;
   read_by_customer: boolean;
