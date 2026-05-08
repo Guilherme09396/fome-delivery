@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, TrendingUp, ShoppingBag, DollarSign, Clock } from "lucide-react";
+import { ArrowLeft, TrendingUp, ShoppingBag, DollarSign, Clock, Bike } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { Order, Store } from "@/types/store";
@@ -13,7 +13,8 @@ export default function Reports() {
   const { user, loading: lauth } = useAuth();
   const [store, setStore] = useState<Store | null>(null);
   const [denied, setDenied] = useState(false);
-  const [tab, setTab] = useState<"resumo"|"historico">("resumo");
+  const [tab, setTab] = useState<"resumo"|"historico"|"entregadores">("resumo");
+  const [drivers, setDrivers] = useState<{ user_id: string; name: string }[]>([]);
   const [range, setRange] = useState<Range>("today");
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +27,8 @@ export default function Reports() {
       const { data: link } = await supabase.from("store_owners").select("user_id").eq("store_id", id).eq("user_id", user.id).maybeSingle();
       if (!link) { setDenied(true); return; }
       setStore(s as unknown as Store);
+      const { data: ds } = await supabase.from("store_drivers").select("user_id,name").eq("store_id", id);
+      setDrivers((ds ?? []) as any);
     })();
   }, [id, user, lauth]);
 
@@ -52,6 +55,28 @@ export default function Reports() {
     return { total: orders.length, completed: completed.length, revenue, avg, canceled };
   }, [orders]);
 
+  const driverStats = useMemo(() => {
+    const completed = orders.filter(o => o.status === "delivered" && o.driver_user_id);
+    const map = new Map<string, { name: string; count: number; revenue: number; totalMin: number; samples: number }>();
+    drivers.forEach(d => map.set(d.user_id, { name: d.name, count: 0, revenue: 0, totalMin: 0, samples: 0 }));
+    completed.forEach(o => {
+      const id = o.driver_user_id!;
+      const cur = map.get(id) ?? { name: "Entregador", count: 0, revenue: 0, totalMin: 0, samples: 0 };
+      cur.count += 1;
+      cur.revenue += Number(o.total);
+      if (o.picked_up_at && o.delivered_at) {
+        const min = (new Date(o.delivered_at).getTime() - new Date(o.picked_up_at).getTime()) / 60000;
+        if (min > 0 && min < 600) { cur.totalMin += min; cur.samples += 1; }
+      }
+      map.set(id, cur);
+    });
+    return Array.from(map.entries()).map(([user_id, v]) => ({
+      user_id, ...v,
+      avgTicket: v.count ? v.revenue / v.count : 0,
+      avgMin: v.samples ? v.totalMin / v.samples : null as number | null,
+    })).sort((a, b) => b.count - a.count);
+  }, [orders, drivers]);
+
   if (denied) return <Navigate to="/painel" replace />;
   if (!store) return <div className="min-h-screen grid place-items-center"><div className="h-12 w-12 rounded-full bg-gradient-primary animate-pulse-dot" /></div>;
 
@@ -75,9 +100,9 @@ export default function Reports() {
           </div>
         </div>
         <div className="mx-auto max-w-6xl px-4 pb-3 flex gap-2">
-          {(["resumo","historico"] as const).map(t => (
+          {(["resumo","historico","entregadores"] as const).map(t => (
             <button key={t} onClick={() => setTab(t)} className={`h-9 px-4 rounded-full text-sm font-medium ${tab === t ? "bg-gradient-primary text-primary-foreground shadow-soft" : "bg-card border border-border"}`}>
-              {t === "resumo" ? "Resumo" : "Histórico"}
+              {t === "resumo" ? "Resumo" : t === "historico" ? "Histórico" : "Entregadores"}
             </button>
           ))}
         </div>
@@ -126,6 +151,35 @@ export default function Reports() {
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{PAYMENT_LABEL[o.payment_method]}</td>
                     <td className="px-4 py-3 text-right font-semibold">{formatBRL(o.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === "entregadores" && (
+          <div className="rounded-3xl bg-card border border-border overflow-hidden animate-fade-up">
+            <table className="w-full text-sm">
+              <thead className="bg-background/40 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-left">Entregador</th>
+                  <th className="px-4 py-3 text-right">Entregas</th>
+                  <th className="px-4 py-3 text-right">Faturamento</th>
+                  <th className="px-4 py-3 text-right">Ticket médio</th>
+                  <th className="px-4 py-3 text-right">Tempo médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {driverStats.length === 0 ? (
+                  <tr><td colSpan={5} className="text-center py-8 text-muted-foreground">Nenhum entregador cadastrado.</td></tr>
+                ) : driverStats.map(d => (
+                  <tr key={d.user_id} className="border-t border-border hover:bg-background/40">
+                    <td className="px-4 py-3 font-medium inline-flex items-center gap-2"><Bike className="h-4 w-4 text-primary" />{d.name}</td>
+                    <td className="px-4 py-3 text-right">{d.count}</td>
+                    <td className="px-4 py-3 text-right">{formatBRL(d.revenue)}</td>
+                    <td className="px-4 py-3 text-right">{formatBRL(d.avgTicket)}</td>
+                    <td className="px-4 py-3 text-right">{d.avgMin != null ? `${d.avgMin.toFixed(0)} min` : "—"}</td>
                   </tr>
                 ))}
               </tbody>

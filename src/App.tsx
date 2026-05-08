@@ -18,6 +18,7 @@ import MyOrders from "./pages/MyOrders.tsx";
 import CustomerAuth from "./pages/CustomerAuth.tsx";
 import DriverAuth from "./pages/DriverAuth.tsx";
 import DriverDashboard from "./pages/DriverDashboard.tsx";
+import DriverChatPage from "./pages/DriverChatPage.tsx";
 import { CartProvider } from "./context/CartContext";
 
 const queryClient = new QueryClient();
@@ -39,6 +40,7 @@ const App = () => (
             <Route path="/entrar" element={<CustomerAuth />} />
             <Route path="/entregador/login" element={<DriverAuth />} />
             <Route path="/entregador" element={<DriverDashboard />} />
+            <Route path="/entregador/pedido/:id/chat" element={<DriverChatPage />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/painel" element={<Painel />} />
             <Route path="/painel/loja/:id" element={<StoreEditor />} />

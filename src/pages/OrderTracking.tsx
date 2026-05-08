@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Check, ChefHat, Bike, PackageCheck, Home, Clock, XCircle, MessageSquare } from "lucide-react";
+import { Check, ChefHat, Bike, PackageCheck, Home, Clock, XCircle, MessageSquare, Package } from "lucide-react";
 import { useStoreBySlug } from "@/hooks/useStore";
 import { useOrder } from "@/hooks/useOrders";
 import { applyStoreTheme, resetTheme } from "@/lib/applyStoreTheme";
@@ -15,6 +15,7 @@ const FLOW: { status: OrderStatus; label: string; desc: string; Icon: any }[] = 
   { status: "pending",   label: "Aguardando aceite", desc: "A loja recebeu seu pedido", Icon: Clock },
   { status: "accepted",  label: "Pedido aceito",     desc: "A loja confirmou seu pedido", Icon: Check },
   { status: "preparing", label: "Em preparo",        desc: "Sendo preparado com carinho", Icon: ChefHat },
+  { status: "picked_up", label: "Coletado pelo entregador", desc: "O entregador pegou seu pedido", Icon: Package },
   { status: "on_the_way",label: "Saiu para entrega", desc: "O entregador está a caminho", Icon: Bike },
   { status: "delivered", label: "Entregue",          desc: "Bom apetite! 🍽️", Icon: PackageCheck },
 ];
@@ -41,7 +42,7 @@ export default function OrderTracking() {
   const stepIndex = useMemo(() => {
     if (!order) return 0;
     const idx = FLOW.findIndex(s => s.status === order.status);
-    if (order.status === "ready") return 2; // ready conta como preparo concluído pré-entrega
+    if (order.status === "ready") return 2; // ready conta como preparo concluído pré-coleta
     return idx >= 0 ? idx : 0;
   }, [order]);
 
@@ -145,6 +146,24 @@ export default function OrderTracking() {
           </div>
           <span className="text-xs text-primary opacity-0 group-hover:opacity-100 transition">Abrir conversa →</span>
         </Link>
+
+        {order.driver_user_id && (order.status === "picked_up" || order.status === "on_the_way") && (
+          <Link
+            to={`/loja/${slug}/order/${order.id}/chat?with=driver`}
+            className="w-full rounded-3xl bg-card border border-border hover:border-primary/60 p-5 flex items-center justify-between transition group"
+          >
+            <div className="flex items-center gap-3 text-left">
+              <div className="grid h-11 w-11 place-items-center rounded-full bg-gradient-primary text-primary-foreground shadow-glow">
+                <Bike className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-semibold">Falar com o entregador</p>
+                <p className="text-xs text-muted-foreground">Combine detalhes da entrega</p>
+              </div>
+            </div>
+            <span className="text-xs text-primary opacity-0 group-hover:opacity-100 transition">Abrir conversa →</span>
+          </Link>
+        )}
 
         {order.status === "delivered" && !order.rating_done && (
           <OrderRatingForm order={order} />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
-import { Bike, MapPin, Phone, Package, LogOut, CheckCircle2, Navigation } from "lucide-react";
+import { Navigate, Link } from "react-router-dom";
+import { Bike, MapPin, Phone, Package, LogOut, CheckCircle2, Navigation, MessageSquare, Undo2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDriverLinks, useDriverOrders } from "@/hooks/useDriver";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,6 +38,19 @@ export default function DriverDashboard() {
     setTab("mine");
   };
 
+  const giveUp = async (o: Order) => {
+    if (!confirm(`Liberar o pedido #${o.code} para outro entregador?`)) return;
+    const { error } = await supabase.from("orders").update({
+      driver_user_id: null,
+      status: "ready" as OrderStatus,
+      picked_up_at: null,
+    }).eq("id", o.id).eq("driver_user_id", user.id);
+    if (error) return toast.error(error.message);
+    toast.success("Pedido liberado.");
+    refresh();
+    setTab("available");
+  };
+
   const setStatus = async (o: Order, status: OrderStatus) => {
     const { error } = await supabase.from("orders").update({ status }).eq("id", o.id);
     if (error) return toast.error(error.message);
@@ -50,13 +63,13 @@ export default function DriverDashboard() {
     <div className="min-h-screen pb-20">
       <header className="sticky top-0 z-30 glass border-b border-border/40">
         <div className="mx-auto max-w-3xl px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-primary text-primary-foreground shadow-glow">
               <Bike className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Entregador</p>
-              <h1 className="font-semibold text-sm truncate">{user.email}</h1>
+              <h1 className="font-semibold text-sm truncate">{links[0]?.name ?? "Olá!"}</h1>
             </div>
           </div>
           <button onClick={signOut} className="grid h-9 w-9 place-items-center rounded-full bg-card border border-border" title="Sair">
@@ -80,7 +93,7 @@ export default function DriverDashboard() {
           <div className="rounded-2xl border border-warning/40 bg-warning/5 p-6 text-center text-sm">
             <Package className="h-8 w-8 mx-auto text-warning mb-2" />
             <p className="font-semibold">Você ainda não está vinculado a nenhuma loja.</p>
-            <p className="text-muted-foreground mt-1">Peça à loja para te cadastrar como entregador (eles precisam do seu e-mail: <strong>{user.email}</strong>).</p>
+            <p className="text-muted-foreground mt-1">Peça à loja para te cadastrar como entregador.</p>
           </div>
         ) : list.length === 0 ? (
           <p className="text-center text-sm text-muted-foreground py-10 italic">— sem pedidos {tab === "available" ? "disponíveis" : "em rota"} —</p>
@@ -104,22 +117,33 @@ export default function DriverDashboard() {
                   <Phone className="h-4 w-4" /> {o.customer_phone}
                 </a>
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                    o.geocode_lat && o.geocode_lng ? `${o.geocode_lat},${o.geocode_lng}` : o.delivery_address
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                    [o.delivery_address, o.delivery_complement].filter(Boolean).join(", ")
                   )}`}
                   target="_blank" rel="noreferrer"
                   className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
-                  <Navigation className="h-4 w-4" /> Abrir no Google Maps
+                  <Navigation className="h-4 w-4" /> Abrir rota no Google Maps
                 </a>
+                {tab === "mine" && (
+                  <Link to={`/entregador/pedido/${o.id}/chat`}
+                    className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+                    <MessageSquare className="h-4 w-4" /> Conversar com o cliente
+                  </Link>
+                )}
               </div>
               {tab === "available" ? (
                 <button onClick={() => claim(o)} className="w-full h-11 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow inline-flex items-center justify-center gap-2">
                   <Package className="h-4 w-4" /> Coletar pedido
                 </button>
               ) : o.status === "picked_up" ? (
-                <button onClick={() => setStatus(o, "on_the_way")} className="w-full h-11 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
-                  Saí para entrega
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={() => giveUp(o)} className="h-11 px-4 rounded-xl bg-card border border-border text-sm font-semibold inline-flex items-center gap-1.5 hover:border-destructive/60 hover:text-destructive">
+                    <Undo2 className="h-4 w-4" /> Desistir
+                  </button>
+                  <button onClick={() => setStatus(o, "on_the_way")} className="flex-1 h-11 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
+                    Saí para entrega
+                  </button>
+                </div>
               ) : o.status === "on_the_way" ? (
                 <button onClick={() => setStatus(o, "delivered")} className="w-full h-11 rounded-xl bg-success text-background font-semibold inline-flex items-center justify-center gap-2">
                   <CheckCircle2 className="h-4 w-4" /> Entregue

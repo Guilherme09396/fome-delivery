@@ -20,8 +20,14 @@ Deno.serve(async (req) => {
     const { data: { user }, error: userErr } = await userClient.auth.getUser();
     if (userErr || !user) return json({ error: "Não autenticado" }, 401);
 
-    const { store_id, email, name, phone } = await req.json();
-    if (!store_id || !email || !name) return json({ error: "Campos obrigatórios: store_id, email, name" }, 400);
+    const { store_id, name, phone, password } = await req.json();
+    if (!store_id || !name || !phone || !password) {
+      return json({ error: "Campos obrigatórios: store_id, name, phone, password" }, 400);
+    }
+    const digits = String(phone).replace(/\D/g, "");
+    if (digits.length < 8) return json({ error: "Telefone inválido" }, 400);
+    if (String(password).length < 4) return json({ error: "Senha deve ter pelo menos 4 caracteres" }, 400);
+    const syntheticEmail = `${digits}@driver.fome.local`;
 
     // Verify caller owns the store
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
@@ -31,14 +37,27 @@ Deno.serve(async (req) => {
       if (!roles) return json({ error: "Você não é dono desta loja" }, 403);
     }
 
-    // Find driver user by email
-    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+    // Find or create driver user by synthetic email (derived from phone)
+    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
     if (listErr) return json({ error: listErr.message }, 500);
-    const driverUser = list.users.find(u => (u.email ?? "").toLowerCase() === String(email).toLowerCase());
-    if (!driverUser) return json({ error: "Nenhum entregador com esse e-mail. Peça para ele criar conta em /entregador/login primeiro." }, 404);
+    let driverUser = list.users.find(u => (u.email ?? "").toLowerCase() === syntheticEmail);
+
+    if (!driverUser) {
+      const { data: created, error: createErr } = await admin.auth.admin.createUser({
+        email: syntheticEmail,
+        password: String(password),
+        email_confirm: true,
+        user_metadata: { driver_name: name, driver_phone: digits },
+      });
+      if (createErr || !created.user) return json({ error: createErr?.message ?? "Falha ao criar usuário" }, 500);
+      driverUser = created.user;
+    } else {
+      // Reset password for existing driver (lojista atualizou)
+      await admin.auth.admin.updateUserById(driverUser.id, { password: String(password) });
+    }
 
     const { error: insErr } = await admin.from("store_drivers").upsert({
-      store_id, user_id: driverUser.id, name, phone: phone ?? null, is_active: true,
+      store_id, user_id: driverUser.id, name, phone: digits, is_active: true,
     }, { onConflict: "store_id,user_id" });
     if (insErr) return json({ error: insErr.message }, 500);
 
