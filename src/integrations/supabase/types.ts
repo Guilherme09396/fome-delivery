@@ -939,7 +939,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "store_owner" | "driver"
-      chat_sender: "customer" | "store" | "system"
+      chat_sender: "customer" | "store" | "system" | "driver"
       order_status:
         | "pending"
         | "accepted"
@@ -1080,7 +1080,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "store_owner", "driver"],
-      chat_sender: ["customer", "store", "system"],
+      chat_sender: ["customer", "store", "system", "driver"],
       order_status: [
         "pending",
         "accepted",
